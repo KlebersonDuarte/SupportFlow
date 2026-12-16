@@ -42,7 +42,11 @@ public class AccountTests(ApiFixture api)
         using var client = api.Client();
         var spec = await client.GetFromJsonAsync<JsonElement>("/swagger/v1/swagger.json");
         var paths = spec.GetProperty("paths");
-        Assert.Equal(6, paths.EnumerateObject().Count());
+        Assert.Equal(13, paths.EnumerateObject().Sum(path =>
+            path.Value.EnumerateObject().Count(p => p.Name is "get" or "post" or "patch")));
+        var tickets = paths.GetProperty("/api/v1/tickets");
+        Assert.True(tickets.TryGetProperty("get", out _));
+        Assert.True(tickets.TryGetProperty("post", out _));
         var login = paths.GetProperty("/api/v1/auth/login").GetProperty("post");
         Assert.Empty(login.GetProperty("security").EnumerateArray());
         Assert.True(spec.GetProperty("components").GetProperty("securitySchemes").TryGetProperty("Bearer", out _));
