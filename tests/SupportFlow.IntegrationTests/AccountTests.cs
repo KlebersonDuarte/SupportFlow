@@ -57,7 +57,9 @@ public class AccountTests(ApiFixture api)
         Assert.Equal("Requester", profile.GetProperty("role").GetString());
         Assert.False(profile.TryGetProperty("passwordHash", out _));
         Assert.False(profile.TryGetProperty("securityVersion", out _));
-        var categories = await client.GetFromJsonAsync<JsonElement[]>("/api/v1/categories");
+        using var response = await client.GetAsync("/api/v1/categories");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var categories = await response.Content.ReadFromJsonAsync<JsonElement[]>();
         Assert.Equal(5, categories!.Length);
         Assert.DoesNotContain(categories, c => c.GetProperty("name").GetString() == "Demonstração inativa");
     }
