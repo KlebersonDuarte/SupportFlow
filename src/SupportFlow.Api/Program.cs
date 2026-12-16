@@ -32,6 +32,7 @@ services.AddAuthorization();
 services.AddSwaggerGen(o =>
 {
     o.SwaggerDoc("v1", new OpenApiInfo { Title = "SupportFlow", Version = "v1" });
+    o.OperationFilter<SwaggerAccessFilter>();
     o.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Type = SecuritySchemeType.Http, Scheme = "bearer", BearerFormat = "JWT",

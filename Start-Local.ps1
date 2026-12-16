@@ -1,4 +1,4 @@
-param([switch]$DatabaseOnly)
+param([switch]$DatabaseOnly, [switch]$NoBuild)
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -35,7 +35,10 @@ $env:ConnectionStrings__SupportFlow = "Server=localhost,14339;Database=SupportFl
 $env:Jwt__Key = $settings.Jwt__Key
 $env:Seed__Password = $settings.Seed__Password
 try {
-    dotnet run --project src/SupportFlow.Api --launch-profile SupportFlow
+    $runOptions = @('run', '--project', 'src/SupportFlow.Api', '--launch-profile', 'SupportFlow')
+    if ($NoBuild) { $runOptions += '--no-build' }
+    dotnet @runOptions
+    if ($LASTEXITCODE -ne 0) { throw 'Falha ao iniciar a API.' }
 } finally {
     $env:ConnectionStrings__SupportFlow = $null
     $env:Jwt__Key = $null

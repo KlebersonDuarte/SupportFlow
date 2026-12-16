@@ -41,7 +41,10 @@ public class AccountTests(ApiFixture api)
     {
         using var client = api.Client();
         var spec = await client.GetFromJsonAsync<JsonElement>("/swagger/v1/swagger.json");
-        Assert.True(spec.GetProperty("paths").TryGetProperty("/api/v1/auth/login", out _));
+        var paths = spec.GetProperty("paths");
+        Assert.Equal(6, paths.EnumerateObject().Count());
+        var login = paths.GetProperty("/api/v1/auth/login").GetProperty("post");
+        Assert.Empty(login.GetProperty("security").EnumerateArray());
         Assert.True(spec.GetProperty("components").GetProperty("securitySchemes").TryGetProperty("Bearer", out _));
     }
 
@@ -85,6 +88,10 @@ public class AccountTests(ApiFixture api)
             try
             {
                 Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/auth/me")).StatusCode);
+                using var anonymous = api.Client();
+                var login = await anonymous.PostAsJsonAsync("/api/v1/auth/login",
+                    new { email = user.Email, password = api.Password });
+                Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
             }
             finally
             {
