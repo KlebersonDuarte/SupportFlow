@@ -31,7 +31,7 @@ foreach ($line in Get-Content -LiteralPath '.env') {
     $key, $value = $line -split '=', 2
     $settings[$key] = $value
 }
-$env:ConnectionStrings__SupportFlow = "Server=localhost,14339;Database=SupportFlow;User Id=sa;Password=$($settings.MSSQL_SA_PASSWORD);Encrypt=True;TrustServerCertificate=True"
+$env:ConnectionStrings__SupportFlow = "Server=127.0.0.1,14339;Database=SupportFlow;User Id=sa;Password=$($settings.MSSQL_SA_PASSWORD);Encrypt=True;TrustServerCertificate=True"
 $env:Jwt__Key = $settings.Jwt__Key
 $env:Seed__Password = $settings.Seed__Password
 try {
