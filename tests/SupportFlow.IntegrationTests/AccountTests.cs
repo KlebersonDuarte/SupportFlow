@@ -1,13 +1,41 @@
 using System.Net;
+using System.IdentityModel.Tokens.Jwt;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 
 namespace SupportFlow.IntegrationTests;
 
 [Collection("api")]
 public class AccountTests(ApiFixture api)
 {
+    [Fact]
+    public async Task Signed_but_expired_token_is_rejected_and_lifetime_is_fifteen_minutes()
+    {
+        using var client = await api.Login();
+        var handler = new JwtSecurityTokenHandler();
+        var jwt = handler.ReadJwtToken(client.DefaultRequestHeaders.Authorization!.Parameter);
+        Assert.Equal(TimeSpan.FromMinutes(15), jwt.ValidTo - jwt.ValidFrom);
+        var expired = new JwtSecurityToken(jwt.Issuer, jwt.Audiences.Single(),
+            jwt.Claims.Where(c => c.Type is "sub" or "sv" or "role"),
+            DateTime.UtcNow.AddMinutes(-16), DateTime.UtcNow.AddMinutes(-1),
+            new SigningCredentials(new SymmetricSecurityKey(Convert.FromBase64String(api.Key)), SecurityAlgorithms.HmacSha256));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", handler.WriteToken(expired));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/auth/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task All_five_private_operations_require_authentication()
+    {
+        using var client = api.Client();
+        foreach (var path in new[] { "auth/me", "categories", "tickets/SF-000001", "tickets/SF-000001/history" })
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/" + path)).StatusCode);
+        var response = await client.PostAsJsonAsync("/api/v1/tickets", new { });
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     [Fact]
     public async Task Swagger_documents_login_and_bearer_authentication()
     {

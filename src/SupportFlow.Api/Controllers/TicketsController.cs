@@ -44,6 +44,32 @@ public sealed class TicketsController(ITicketStore tickets, CurrentAccount accou
             return ApiErrors.Result(HttpContext, 422, "INVALID_CATEGORY", "Selecione uma categoria ativa.");
 
         var detail = TicketDetails.From(ticket);
-        return Created($"/api/v1/tickets/{detail.Protocol}", detail);
+        return CreatedAtAction(nameof(Get), new { protocol = detail.Protocol }, detail);
     }
+
+    [HttpGet("{protocol}")]
+    [ProducesResponseType<TicketDetails>(200), ProducesResponseType<ProblemDetails>(404)]
+    public async Task<ActionResult<TicketDetails>> Get(string protocol, CancellationToken ct)
+    {
+        if (!TicketProtocol.TryParse(protocol, out var number)) return Missing();
+        var ticket = await tickets.FindAsync(account.User, number, ct);
+        if (ticket is null) return Missing();
+        return TicketDetails.From(ticket);
+    }
+
+    [HttpGet("{protocol}/history")]
+    [ProducesResponseType<HistoryPage>(200), ProducesResponseType<ProblemDetails>(400)]
+    [ProducesResponseType<ProblemDetails>(404)]
+    public async Task<ActionResult<HistoryPage>> History(string protocol, CancellationToken ct,
+        [FromQuery, Range(1, int.MaxValue)] int page = 1, [FromQuery, Range(1, 100)] int pageSize = 20)
+    {
+        if (!TicketProtocol.TryParse(protocol, out var number)) return Missing();
+        var history = await tickets.HistoryAsync(account.User, number, page, pageSize, ct);
+        if (history is null) return Missing();
+        return new HistoryPage(history.Items.Select(HistoryItem.From).ToArray(), page, pageSize,
+            history.Total, (int)Math.Ceiling((double)history.Total / pageSize));
+    }
+
+    private ObjectResult Missing() => ApiErrors.Result(HttpContext, 404, "RESOURCE_NOT_FOUND",
+        "Chamado não encontrado.");
 }

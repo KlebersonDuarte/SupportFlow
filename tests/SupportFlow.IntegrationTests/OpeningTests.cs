@@ -25,7 +25,7 @@ public class OpeningTests(ApiFixture api)
         });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var data = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(Path + "/" + data.GetProperty("protocol").GetString(), response.Headers.Location?.OriginalString);
+        Assert.Equal(Path + "/" + data.GetProperty("protocol").GetString(), response.Headers.Location?.AbsolutePath);
         return data;
     }
 
