@@ -1,0 +1,58 @@
+using Microsoft.EntityFrameworkCore;
+using SupportFlow.Core;
+
+namespace SupportFlow.Infrastructure;
+
+public sealed class SupportFlowDb(DbContextOptions<SupportFlowDb> options) : DbContext(options)
+{
+    public DbSet<User> Users => Set<User>();
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Ticket> Tickets => Set<Ticket>();
+    public DbSet<TicketEvent> TicketHistory => Set<TicketEvent>();
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        var users = model.Entity<User>();
+        users.Property(u => u.FullName).HasMaxLength(150);
+        users.Property(u => u.Email).HasMaxLength(254);
+        users.Property(u => u.PasswordHash).HasMaxLength(512);
+        users.Property(u => u.RowVersion).IsRowVersion();
+        users.HasIndex(u => u.Email).IsUnique();
+        users.ToTable(t => t.HasCheckConstraint("CK_Users_Role", "[Role] IN (1,2,3)"));
+
+        var categories = model.Entity<Category>();
+        categories.Property(c => c.Name).HasMaxLength(100);
+        categories.HasIndex(c => c.Name).IsUnique();
+
+        model.HasSequence<long>("TicketProtocols");
+        var tickets = model.Entity<Ticket>();
+        tickets.Property(t => t.Protocol).HasDefaultValueSql("NEXT VALUE FOR [TicketProtocols]");
+        tickets.HasIndex(t => t.Protocol).IsUnique();
+        tickets.Property(t => t.Title).HasMaxLength(Ticket.MaxTitleLength);
+        tickets.Property(t => t.Description).HasMaxLength(Ticket.MaxDescriptionLength);
+        tickets.Property(t => t.RowVersion).IsRowVersion();
+        tickets.HasOne(t => t.Requester).WithMany().HasForeignKey(t => t.RequesterId);
+        tickets.HasOne(t => t.Assignee).WithMany().HasForeignKey(t => t.AssigneeId);
+        tickets.HasOne(t => t.Category).WithMany().HasForeignKey(t => t.CategoryId);
+        tickets.HasMany(t => t.History).WithOne().HasForeignKey(e => e.TicketId);
+        tickets.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_Tickets_Status", "[Status] BETWEEN 1 AND 5");
+            t.HasCheckConstraint("CK_Tickets_Priority", "[Priority] IN (1,2)");
+            t.HasCheckConstraint("CK_Tickets_Assignee",
+                "([Status] = 2 AND AssigneeId IS NOT NULL) OR ([Status] <> 2 AND AssigneeId IS NULL)");
+        });
+
+        var history = model.Entity<TicketEvent>();
+        history.HasIndex(e => new { e.TicketId, e.SequenceNumber }).IsUnique();
+        history.Property(e => e.FromCategoryName).HasMaxLength(100);
+        history.Property(e => e.ToCategoryName).HasMaxLength(100);
+        history.Property(e => e.Reason).HasMaxLength(1000);
+        history.HasOne(e => e.Actor).WithMany().HasForeignKey(e => e.ActorId);
+        history.HasOne<Category>().WithMany().HasForeignKey(e => e.FromCategoryId);
+        history.HasOne<Category>().WithMany().HasForeignKey(e => e.ToCategoryId);
+
+        foreach (var fk in model.Model.GetEntityTypes().SelectMany(t => t.GetForeignKeys()))
+            fk.DeleteBehavior = DeleteBehavior.Restrict;
+    }
+}
