@@ -22,6 +22,7 @@ services.AddDbContext<SupportFlowDb>((sp, options) =>
         ?? throw new InvalidOperationException("Configure ConnectionStrings__SupportFlow.")));
 services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 services.AddScoped<CurrentAccount>();
+services.AddScoped<ITicketStore, TicketStore>();
 services.AddSingleton<JwtTokens>();
 services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
