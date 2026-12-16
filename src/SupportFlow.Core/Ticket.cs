@@ -80,5 +80,6 @@ public sealed class TicketEvent
     public Priority? FromPriority { get; init; }
     public Priority? ToPriority { get; init; }
     public string? Reason { get; init; }
+    public TicketSolution? Solution { get; init; }
     public DateTime CreatedAt { get; init; }
 }

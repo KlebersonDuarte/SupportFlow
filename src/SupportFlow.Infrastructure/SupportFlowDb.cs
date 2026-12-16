@@ -9,6 +9,7 @@ public sealed class SupportFlowDb(DbContextOptions<SupportFlowDb> options) : DbC
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<TicketEvent> TicketHistory => Set<TicketEvent>();
+    public DbSet<TicketSolution> TicketSolutions => Set<TicketSolution>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -53,6 +54,14 @@ public sealed class SupportFlowDb(DbContextOptions<SupportFlowDb> options) : DbC
         history.HasOne(e => e.ToAssignee).WithMany().HasForeignKey(e => e.ToAssigneeId);
         history.HasOne<Category>().WithMany().HasForeignKey(e => e.FromCategoryId);
         history.HasOne<Category>().WithMany().HasForeignKey(e => e.ToCategoryId);
+
+        var solutions = model.Entity<TicketSolution>();
+        solutions.Property(s => s.Content).HasMaxLength(TicketSolution.MaxLength);
+        solutions.HasIndex(s => s.HistoryId).IsUnique();
+        solutions.HasOne<Ticket>().WithMany().HasForeignKey(s => s.TicketId);
+        solutions.HasOne(s => s.History).WithOne(e => e.Solution)
+            .HasForeignKey<TicketSolution>(s => new { s.TicketId, s.HistoryId })
+            .HasPrincipalKey<TicketEvent>(e => new { e.TicketId, e.Id });
 
         foreach (var fk in model.Model.GetEntityTypes().SelectMany(t => t.GetForeignKeys()))
             fk.DeleteBehavior = DeleteBehavior.Restrict;

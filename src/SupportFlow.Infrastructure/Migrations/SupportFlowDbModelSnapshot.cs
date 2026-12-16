@@ -205,6 +205,36 @@ namespace SupportFlow.Infrastructure.Migrations
                     b.ToTable("TicketHistory");
                 });
 
+            modelBuilder.Entity("SupportFlow.Core.TicketSolution", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<long>("HistoryId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("TicketId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HistoryId")
+                        .IsUnique();
+
+                    b.HasIndex("TicketId", "HistoryId")
+                        .IsUnique();
+
+                    b.ToTable("TicketSolutions");
+                });
+
             modelBuilder.Entity("SupportFlow.Core.User", b =>
                 {
                     b.Property<long>("Id")
@@ -327,9 +357,32 @@ namespace SupportFlow.Infrastructure.Migrations
                     b.Navigation("ToAssignee");
                 });
 
+            modelBuilder.Entity("SupportFlow.Core.TicketSolution", b =>
+                {
+                    b.HasOne("SupportFlow.Core.Ticket", null)
+                        .WithMany()
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SupportFlow.Core.TicketEvent", "History")
+                        .WithOne("Solution")
+                        .HasForeignKey("SupportFlow.Core.TicketSolution", "TicketId", "HistoryId")
+                        .HasPrincipalKey("SupportFlow.Core.TicketEvent", "TicketId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("History");
+                });
+
             modelBuilder.Entity("SupportFlow.Core.Ticket", b =>
                 {
                     b.Navigation("History");
+                });
+
+            modelBuilder.Entity("SupportFlow.Core.TicketEvent", b =>
+                {
+                    b.Navigation("Solution");
                 });
 #pragma warning restore 612, 618
         }
