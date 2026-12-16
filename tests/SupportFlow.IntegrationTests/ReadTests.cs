@@ -49,9 +49,7 @@ public class ReadTests(ApiFixture api)
             foreach (var suffix in new[] { "", "/history" })
             {
                 var response = await other.GetAsync(resource + suffix);
-                Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-                var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
-                Assert.Equal("RESOURCE_NOT_FOUND", problem.GetProperty("code").GetString());
+                await ProblemAssert.ReadAsync(response, HttpStatusCode.NotFound, "RESOURCE_NOT_FOUND");
             }
         }
     }
@@ -74,6 +72,36 @@ public class ReadTests(ApiFixture api)
         Assert.Equal("Ana Lima", item.GetProperty("actor").GetProperty("fullName").GetString());
         Assert.Equal("Open", item.GetProperty("toStatus").GetString());
         Assert.Equal(1, item.GetProperty("sequenceNumber").GetInt32());
+    }
+
+    [Fact]
+    public async Task Opening_event_keeps_original_category_name_after_rename()
+    {
+        using var client = await api.Login();
+        var categoryId = await OpeningTests.ActiveCategory(client);
+        var ticket = await OpeningTests.Open(client, categoryId);
+        var original = ticket.GetProperty("category").GetProperty("name").GetString();
+        var path = Path + ticket.GetProperty("protocol").GetString();
+
+        await api.WithDb(async db =>
+        {
+            var category = db.Categories.Where(c => c.Id == categoryId);
+            const string newName = "Categoria renomeada";
+            await category.ExecuteUpdateAsync(set => set.SetProperty(c => c.Name, newName));
+            try
+            {
+                var detail = await client.GetFromJsonAsync<JsonElement>(path);
+                Assert.Equal(newName, detail.GetProperty("category").GetProperty("name").GetString());
+                var history = await client.GetFromJsonAsync<JsonElement>(path + "/history");
+                var snapshot = history.GetProperty("items")[0].GetProperty("toCategory");
+                Assert.Equal(categoryId, snapshot.GetProperty("id").GetInt32());
+                Assert.Equal(original, snapshot.GetProperty("name").GetString());
+            }
+            finally
+            {
+                await category.ExecuteUpdateAsync(set => set.SetProperty(c => c.Name, original!));
+            }
+        });
     }
 
     [Fact]

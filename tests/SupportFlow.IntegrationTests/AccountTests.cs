@@ -63,17 +63,28 @@ public class AccountTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task Bad_credentials_and_missing_token_use_problem_details()
+    public async Task Missing_token_uses_invalid_token_problem()
     {
         using var client = api.Client();
-        var badLogin = await client.PostAsJsonAsync("/api/v1/auth/login",
-            new { email = "ana@example.com", password = "wrong" });
-        Assert.Equal(HttpStatusCode.Unauthorized, badLogin.StatusCode);
         var missing = await client.GetAsync("/api/v1/auth/me");
-        Assert.Equal(HttpStatusCode.Unauthorized, missing.StatusCode);
-        Assert.Equal("application/problem+json", missing.Content.Headers.ContentType?.MediaType);
-        var problem = await missing.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("INVALID_TOKEN", problem.GetProperty("code").GetString());
+        await ProblemAssert.ReadAsync(missing, HttpStatusCode.Unauthorized, "INVALID_TOKEN");
+    }
+
+    [Theory]
+    [InlineData("ana@example.com")]
+    [InlineData("absent@example.com")]
+    public async Task Failed_login_does_not_reveal_whether_the_account_exists(string email)
+    {
+        using var client = api.Client();
+        var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "wrong" });
+        await AssertInvalidCredentials(response);
+    }
+
+    private static async Task AssertInvalidCredentials(HttpResponseMessage response)
+    {
+        var problem = await ProblemAssert.ReadAsync(response, HttpStatusCode.Unauthorized, "INVALID_CREDENTIALS");
+        Assert.Equal("E-mail ou senha inválidos.", problem.GetProperty("title").GetString());
+        Assert.False(problem.TryGetProperty("accessToken", out _));
     }
 
     [Fact]
@@ -91,7 +102,7 @@ public class AccountTests(ApiFixture api)
                 using var anonymous = api.Client();
                 var login = await anonymous.PostAsJsonAsync("/api/v1/auth/login",
                     new { email = user.Email, password = api.Password });
-                Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
+                await AssertInvalidCredentials(login);
             }
             finally
             {

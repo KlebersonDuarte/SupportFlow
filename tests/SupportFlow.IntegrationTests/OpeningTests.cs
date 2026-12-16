@@ -83,7 +83,7 @@ public class OpeningTests(ApiFixture api)
     {
         using var client = await api.Login(name);
         var response = await client.PostAsJsonAsync(Path, new { title = "Rede", description = "Falha", categoryId = 1 });
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        await ProblemAssert.ReadAsync(response, HttpStatusCode.Forbidden, "FORBIDDEN");
     }
 
     [Fact]
@@ -97,14 +97,14 @@ public class OpeningTests(ApiFixture api)
             foreach (var categoryId in new[] { inactive.Id, int.MaxValue })
             {
                 var result = await client.PostAsJsonAsync(Path, new { title = "Rede", description = "Falha", categoryId });
-                Assert.Equal(HttpStatusCode.UnprocessableEntity, result.StatusCode);
+                await ProblemAssert.ReadAsync(result, HttpStatusCode.UnprocessableEntity, "INVALID_CATEGORY");
             }
             foreach (var (title, description) in new[] { (" ", "Rede"), ("a", " "), (new string('a', 151), "b"), ("a", new string('b', 4001)) })
             {
                 var result = await client.PostAsJsonAsync(Path, new { title, description, categoryId = 1 });
-                Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
-                var problem = await result.Content.ReadFromJsonAsync<JsonElement>();
-                Assert.Equal("VALIDATION_ERROR", problem.GetProperty("code").GetString());
+                var problem = await ProblemAssert.ReadAsync(result, HttpStatusCode.BadRequest, "VALIDATION_ERROR");
+                var field = string.IsNullOrWhiteSpace(title) || title.Length > 150 ? "title" : "description";
+                Assert.NotEmpty(problem.GetProperty("errors").GetProperty(field).EnumerateArray());
             }
             Assert.Equal(count, await db.Tickets.CountAsync());
         });
