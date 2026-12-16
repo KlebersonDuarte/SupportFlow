@@ -214,4 +214,87 @@ public class TicketLifecycleTests(ApiFixture api)
         var history = await ana.GetFromJsonAsync<JsonElement>(path + "/history");
         Assert.Equal(3, history.GetProperty("totalCount").GetInt32());
     }
+
+    [Theory]
+    [InlineData("cancel", "claim", 2)]
+    [InlineData("transfer", "resolve", 3)]
+    [InlineData("confirm", "reopen", 4)]
+    [InlineData("resolve", "resolve", 3)]
+    public async Task Competing_changes_commit_a_single_event_and_no_duplicate_solutions(
+        string first, string second, int expectedEvents)
+    {
+        using var ana = await api.Login();
+        using var carlos = await api.Login("carlos");
+        using var admin = await api.Login("marina");
+        using var lia = await api.Login("lia");
+        var ticket = await Open(ana);
+        if (first != "cancel")
+            ticket = await Change(carlos, ticket, "claim", "InProgress");
+        if (first == "confirm")
+            ticket = await Change(carlos, ticket, "resolve", "Resolved", resolution: "Cabo novo");
+
+        var path = PathOf(ticket);
+        var rowVersion = Version(ticket);
+        var liaId = await Id(lia);
+        Task<HttpResponseMessage> Send(string action) => action switch
+        {
+            "cancel" or "reopen" => ana.PostAsJsonAsync(path + "/" + action, new { rowVersion, reason = "Revisão" }),
+            "confirm" => ana.PostAsJsonAsync(path + "/confirm", new { rowVersion }),
+            "claim" => carlos.PostAsJsonAsync(path + "/claim", new { rowVersion }),
+            "transfer" => admin.PostAsJsonAsync(path + "/transfer", new { rowVersion, assigneeId = liaId, reason = "Turno" }),
+            "resolve" => carlos.PostAsJsonAsync(path + "/resolve", new { rowVersion, resolution = "Rede restaurada" }),
+            _ => throw new ArgumentOutOfRangeException(nameof(action))
+        };
+
+        var results = await Task.WhenAll(Send(first), Send(second));
+        var winner = Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
+        var loser = Assert.Single(results, r => r != winner);
+        var updated = await winner.Content.ReadFromJsonAsync<JsonElement>();
+        var wasTransferred = first == "transfer" && updated.GetProperty("status").GetString() == "InProgress";
+        if (wasTransferred)
+            await ProblemAssert.ReadAsync(loser, HttpStatusCode.Forbidden, "FORBIDDEN");
+        else
+            await ProblemAssert.ReadAsync(loser, HttpStatusCode.Conflict, "TICKET_VERSION_CONFLICT");
+
+        var history = await ana.GetFromJsonAsync<JsonElement>(path + "/history");
+        Assert.Equal(expectedEvents, history.GetProperty("totalCount").GetInt32());
+        var last = history.GetProperty("items")[expectedEvents - 1];
+        Assert.Equal(updated.GetProperty("status").GetString(), last.GetProperty("toStatus").GetString());
+        var solutions = await ana.GetFromJsonAsync<JsonElement>(path + "/solutions");
+        var expectedSolutions = first == "cancel" || wasTransferred ? 0 : 1;
+        Assert.Equal(expectedSolutions, solutions.GetProperty("totalCount").GetInt32());
+        Assert.Equal(Version(updated), Version(await ana.GetFromJsonAsync<JsonElement>(path)));
+    }
+
+    [Fact]
+    public async Task Failed_solution_insert_rolls_back_the_ticket_version_owner_and_history()
+    {
+        using var ana = await api.Login();
+        using var carlos = await api.Login("carlos");
+        var claimed = await Change(carlos, await Open(ana), "claim", "InProgress");
+        var path = PathOf(claimed);
+        await api.WithDb(async db =>
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE TicketSolutions WITH NOCHECK ADD CONSTRAINT TestRejectSolution CHECK (Content <> N'Rollback')");
+            try
+            {
+                var error = await carlos.PostAsJsonAsync(path + "/resolve",
+                    new { rowVersion = Version(claimed), resolution = "Rollback" });
+                await ProblemAssert.ReadAsync(error, HttpStatusCode.InternalServerError, "INTERNAL_ERROR");
+                var current = await ana.GetFromJsonAsync<JsonElement>(path);
+                Assert.Equal(Version(claimed), Version(current));
+                Assert.Equal("InProgress", current.GetProperty("status").GetString());
+                Assert.Equal(await Id(carlos), current.GetProperty("assignee").GetProperty("id").GetInt64());
+                var history = await ana.GetFromJsonAsync<JsonElement>(path + "/history");
+                Assert.Equal(2, history.GetProperty("totalCount").GetInt32());
+                var solutions = await ana.GetFromJsonAsync<JsonElement>(path + "/solutions");
+                Assert.Equal(0, solutions.GetProperty("totalCount").GetInt32());
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE TicketSolutions DROP CONSTRAINT TestRejectSolution");
+            }
+        });
+    }
 }
