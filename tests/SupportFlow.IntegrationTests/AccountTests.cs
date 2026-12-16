@@ -46,11 +46,20 @@ public class AccountTests(ApiFixture api)
         using var client = api.Client();
         var spec = await client.GetFromJsonAsync<JsonElement>("/swagger/v1/swagger.json");
         var paths = spec.GetProperty("paths");
-        Assert.Equal(19, paths.EnumerateObject().Sum(path =>
+        Assert.Equal(23, paths.EnumerateObject().Sum(path =>
             path.Value.EnumerateObject().Count(p => p.Name is "get" or "post" or "patch")));
         var tickets = paths.GetProperty("/api/v1/tickets");
         Assert.True(tickets.TryGetProperty("get", out _));
         Assert.True(tickets.TryGetProperty("post", out _));
+        foreach (var path in new[] { "/api/v1/tickets", "/api/v1/tickets/{protocol}/comments" })
+        {
+            var types = paths.GetProperty(path).GetProperty("post").GetProperty("requestBody").GetProperty("content");
+            Assert.True(types.TryGetProperty("application/json", out _));
+            var files = types.GetProperty("multipart/form-data").GetProperty("schema")
+                .GetProperty("properties").GetProperty("files");
+            Assert.Equal("binary", files.GetProperty("items").GetProperty("format").GetString());
+            Assert.Equal(3, files.GetProperty("maxItems").GetInt32());
+        }
         var login = paths.GetProperty("/api/v1/auth/login").GetProperty("post");
         Assert.Empty(login.GetProperty("security").EnumerateArray());
         Assert.True(spec.GetProperty("components").GetProperty("securitySchemes").TryGetProperty("Bearer", out _));

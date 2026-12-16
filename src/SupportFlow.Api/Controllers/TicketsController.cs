@@ -41,18 +41,35 @@ public sealed class TicketsController(ITicketStore tickets, CurrentAccount accou
             result.Total, (int)Math.Ceiling((double)result.Total / request.PageSize));
     }
 
+    [HttpPost, Authorize(Roles = nameof(Role.Requester)), ApiExplorerSettings(IgnoreApi = true)]
+    [Consumes("multipart/form-data")]
+    public async Task<ActionResult<TicketDetails>> OpenWithFiles([FromForm] OpenTicketRequest request,
+        CancellationToken ct)
+    {
+        var (files, error) = await AttachmentInput.ReadAsync(HttpContext, ct);
+        if (error is not null) return error;
+        return await CreateTicket(request, files, ct);
+    }
+
     [HttpPost, Authorize(Roles = nameof(Role.Requester))]
     [Consumes("application/json")]
     [ProducesResponseType<TicketDetails>(201)]
     [ProducesResponseType<ProblemDetails>(400), ProducesResponseType<ProblemDetails>(403)]
+    [ProducesResponseType<ProblemDetails>(413), ProducesResponseType<ProblemDetails>(415)]
     [ProducesResponseType<ProblemDetails>(422)]
-    public async Task<ActionResult<TicketDetails>> Open(OpenTicketRequest request, CancellationToken ct)
+    public Task<ActionResult<TicketDetails>> Open(OpenTicketRequest request, CancellationToken ct) =>
+        CreateTicket(request, [], ct);
+
+    private async Task<ActionResult<TicketDetails>> CreateTicket(OpenTicketRequest request,
+        IReadOnlyList<Upload> files, CancellationToken ct)
     {
-        var ticket = await tickets.OpenAsync(account.User, request.CategoryId, request.Title, request.Description, ct);
-        if (ticket is null)
+        var result = await tickets.OpenAsync(account.User, request.CategoryId, request.Title, request.Description, files, ct);
+        if (result.Error == ChangeError.Forbidden)
+            return ApiErrors.Result(HttpContext, 403, "FORBIDDEN", "Você não tem permissão para esta ação.");
+        if (result.Error == ChangeError.InvalidCategory)
             return ApiErrors.Result(HttpContext, 422, "INVALID_CATEGORY", "Selecione uma categoria ativa.");
 
-        var detail = TicketDetails.From(ticket);
+        var detail = TicketDetails.From(result.Ticket!);
         return CreatedAtAction(nameof(Get), new { protocol = detail.Protocol }, detail);
     }
 

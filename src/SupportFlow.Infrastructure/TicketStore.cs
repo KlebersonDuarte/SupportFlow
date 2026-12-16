@@ -4,21 +4,30 @@ using SupportFlow.Core;
 
 namespace SupportFlow.Infrastructure;
 
-public sealed class TicketStore(SupportFlowDb db) : ITicketStore
+public sealed partial class TicketStore(SupportFlowDb db, AttachmentStorage storage) : ITicketStore
 {
-    public async Task<Ticket?> OpenAsync(User requester, int categoryId, string title, string description,
-        CancellationToken ct)
+    public async Task<ChangeResult> OpenAsync(User requester, int categoryId, string title, string description,
+        IReadOnlyList<Upload> files, CancellationToken ct)
     {
+        using var batch = await storage.PrepareAsync(files, requester, ct);
         // Keep the active category stable until the ticket and its event have both been written.
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        if (requester.Role != Role.Requester || !await IsCurrentAsync(requester, ct))
+            return ChangeResult.Rejected(ChangeError.Forbidden);
         var category = await db.Categories.SingleOrDefaultAsync(c => c.Id == categoryId && c.IsActive, ct);
-        if (category is null) return null;
+        if (category is null) return ChangeResult.Rejected(ChangeError.InvalidCategory);
 
         var ticket = Ticket.Open(requester, category, title, description, DateTime.UtcNow);
+        ticket.RecordConversation(requester, 2, ticket.CreatedAt, opening: true, files.Count > 0);
         db.Tickets.Add(ticket);
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return ticket;
+        if (batch.Items.Count > 0)
+        {
+            await db.SaveChangesAsync(ct);
+            foreach (var item in batch.Items) item.TicketId = ticket.Id;
+            db.TicketAttachments.AddRange(batch.Items);
+        }
+        await batch.CommitAsync(db, ct);
+        return new ChangeResult(ticket, null);
     }
 
     private IQueryable<Ticket> VisibleTickets(User reader)
@@ -29,20 +38,25 @@ public sealed class TicketStore(SupportFlowDb db) : ITicketStore
             : query.Where(t => t.RequesterId == reader.Id);
     }
 
-    public async Task<ChangeResult> ChangeAsync(User actor, long protocol, TicketChange change, CancellationToken ct)
-    {
-        // Serialize writers for this protocol before allocating the next history sequence.
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
-        var ticket = await db.Tickets
+    private Task<bool> IsCurrentAsync(User actor, CancellationToken ct) =>
+        db.Users.AnyAsync(u => u.Id == actor.Id && u.IsActive && u.Role == actor.Role
+            && u.SecurityVersion == actor.SecurityVersion, ct);
+
+    // Changes and comments serialize on the same ticket before allocating the next history sequence.
+    private Task<Ticket?> LockTicketAsync(long protocol, CancellationToken ct) =>
+        db.Tickets
             .FromSql($"SELECT * FROM [Tickets] WITH (UPDLOCK) WHERE [Protocol] = {protocol}")
             .Include(t => t.Category).Include(t => t.Assignee).Include(t => t.Requester)
             .SingleOrDefaultAsync(ct);
 
+    public async Task<ChangeResult> ChangeAsync(User actor, long protocol, TicketChange change, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var ticket = await LockTicketAsync(protocol, ct);
         if (ticket is null || (actor.Role == Role.Requester && actor.Id != ticket.RequesterId))
             return ChangeResult.Rejected(ChangeError.NotFound);
 
-        if (!await db.Users.AnyAsync(u => u.Id == actor.Id && u.IsActive && u.Role == actor.Role
-                && u.SecurityVersion == actor.SecurityVersion, ct))
+        if (!await IsCurrentAsync(actor, ct))
             return ChangeResult.Rejected(ChangeError.Forbidden);
 
         User? target = null;
