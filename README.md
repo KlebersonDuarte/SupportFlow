@@ -1,6 +1,6 @@
 # SupportFlow
 
-API local para chamados internos de TI. O solicitante abre e acompanha chamados. A equipe consulta a fila, distribui o atendimento e ajusta a classificação. Cada mudança fica registrada no histórico do protocolo.
+API local para chamados internos de TI. A equipe distribui os atendimentos e registra as soluções. O solicitante acompanha cada protocolo, confirma a solução ou reabre o chamado. O histórico preserva todas as tentativas.
 
 ## Iniciar no Windows
 
@@ -28,11 +28,11 @@ Todas as rotas ficam sob `/api/v1`. Os cinco logins de demonstração usam o val
 
 | Conta | Perfil | Acesso nesta entrega |
 | --- | --- | --- |
-| ana@example.com | Solicitante | Abrir e consultar os próprios chamados |
+| ana@example.com | Solicitante | Abrir, consultar, cancelar, reabrir e confirmar a solução dos próprios chamados |
 | bruno@example.com | Solicitante | Testar isolamento entre usuários |
-| carlos@example.com | Técnico | Assumir, classificar e devolver chamados sob sua responsabilidade |
+| carlos@example.com | Técnico | Assumir, classificar, devolver e resolver chamados sob sua responsabilidade |
 | lia@example.com | Técnica | Receber transferências e testar as mesmas ações de Carlos |
-| marina@example.com | Administradora | Atribuir e transferir chamados |
+| marina@example.com | Administradora | Atribuir, transferir e encerrar chamados resolvidos de solicitantes inativos |
 
 1. Em `POST /auth/login`, use o e-mail de Ana e a senha local. Copie apenas o valor de `accessToken`. Em **Authorize**, cole o token sem o prefixo Bearer. O JWT dura 15 minutos.
 2. Execute `GET /auth/me` e confira a identidade. Execute `GET /categories` e escolha um ID ativo.
@@ -75,7 +75,37 @@ Use o prefixo `/tickets/{protocol}` antes de cada rota da tabela. Substitua `{pr
 
 Em `GET /tickets/{protocol}/history`, confira sete eventos contando a abertura. A tentativa recusada de Carlos não cria evento. Uma versão antiga retorna 409. Consulte o chamado novamente e reveja a mudança antes de reenviar. Repetir a categoria ou prioridade atual também retorna 409. Um motivo obrigatório em branco ou com mais de 1.000 caracteres retorna 400. Destino ou categoria inválidos retornam 422.
 
-O botão de saída do Swagger limpa o token do navegador. Logout global, anexos e resolução ficam para entregas posteriores.
+### Resolver, reabrir e confirmar
+
+Continue com o chamado atribuído a Carlos. Use o mesmo prefixo `/tickets/{protocol}` e a última `rowVersion` em cada POST. Para recuperar a versão atual, consulte `GET /tickets/{protocol}`. O Swagger usa o token da última conta autorizada.
+
+| Conta | Operação | Campos além de `rowVersion` | Resultado |
+| --- | --- | --- | --- |
+| Carlos | `POST /resolve` | `resolution` com “Cabo substituído” | `Resolved`, sem responsável |
+| Ana | `POST /reopen` | `reason` com “A conexão voltou a cair” | `InProgress` com Carlos |
+| Carlos | `POST /resolve` | `resolution` com “Porta do switch substituída” | `Resolved` |
+| Ana | `GET /solutions?page=1&pageSize=20` | Sem corpo | As duas soluções em ordem de registro |
+| Ana | `POST /confirm` | Nenhum | `Closed`, com `closedAt` preenchido no detalhe |
+
+Exemplo de uma resolução. Substitua a versão pela recebida do servidor.
+
+```json
+{
+  "resolution": "Cabo substituído",
+  "rowVersion": "AAAAAAAAB9E="
+}
+```
+
+A solução exige texto com conteúdo de até 4.000 caracteres. Cada tentativa tem o número de sequência, autor e data do respectivo evento. A consulta permite de 1 a 100 itens por página. Outro solicitante recebe 404. A reabertura considera apenas o autor da última solução. Se ele estiver inativo, o chamado volta a `Open` sem responsável.
+
+### Cancelar ou encerrar administrativamente
+
+- Com Ana, abra outro chamado e envie `POST /tickets/{protocol}/cancel` com `rowVersion` e `reason` antes da assunção. Confira `Cancelled` e `closedAt` nulo. Se Carlos tentar assumir com a versão atual, receberá 409.
+- Com Marina, `POST /tickets/{protocol}/administrative-close` exige `rowVersion`, `reason`, estado `Resolved` e solicitante inativo. Com Ana ativa, a resposta é 409. A suíte de integração simula a desativação apenas no SQL Server descartável e verifica o encerramento com o autor e o motivo registrados.
+
+Os motivos exigem conteúdo de até 1.000 caracteres. Não há fechamento automático. Os chamados em `Closed` e `Cancelled` continuam disponíveis para consulta. Use o filtro `status` para encontrá-los na fila da equipe.
+
+O botão de saída do Swagger limpa o token do navegador. Logout global, comentários e anexos ficam para entregas posteriores.
 
 ## Testar e manter
 
@@ -89,7 +119,7 @@ A suíte de integração cria um SQL Server descartável via Testcontainers. Ela
 | Projeto | Responsabilidade |
 | --- | --- |
 | SupportFlow.Api | Controllers, JWT, erros, Swagger e inicialização local |
-| SupportFlow.Core | Abertura, protocolo, fila, distribuição, classificação e contrato de persistência |
+| SupportFlow.Core | Protocolo, fila, distribuição, classificação, ciclo do chamado e contrato de persistência |
 | SupportFlow.Infrastructure | EF Core, migrations, gravação transacional e leituras autorizadas |
 | SupportFlow.UnitTests | Domínio e protocolo |
 | SupportFlow.IntegrationTests | Contratos HTTP, autenticação e SQL Server real |
