@@ -21,23 +21,54 @@ public sealed class TicketStore(SupportFlowDb db) : ITicketStore
         return ticket;
     }
 
-    private IQueryable<Ticket> VisibleTickets(User reader, long protocol)
+    private IQueryable<Ticket> VisibleTickets(User reader)
     {
-        var query = db.Tickets.AsNoTracking().Where(t => t.Protocol == protocol);
+        var query = db.Tickets.AsNoTracking();
         return reader.Role is Role.Admin or Role.Technician
             ? query
             : query.Where(t => t.RequesterId == reader.Id);
     }
 
+    public async Task<QueueSlice> ListAsync(User reader, QueueFilter filter, CancellationToken ct)
+    {
+        var query = VisibleTickets(reader);
+        if (filter.Status is { } status)
+            query = query.Where(t => t.Status == status);
+        else if (reader.Role != Role.Requester)
+            query = query.Where(t => t.Status == TicketStatus.Open || t.Status == TicketStatus.InProgress);
+
+        if (filter.Priority is { } priority) query = query.Where(t => t.Priority == priority);
+        if (filter.CategoryId is { } category) query = query.Where(t => t.CategoryId == category);
+        if (filter.AssigneeId is { } assignee) query = query.Where(t => t.AssigneeId == assignee);
+        if (filter.RequesterId is { } requester) query = query.Where(t => t.RequesterId == requester);
+        if (filter.Search is { Length: > 0 } search)
+        {
+            query = TicketProtocol.TryParse(search.ToUpperInvariant(), out var protocol)
+                ? query.Where(t => t.Title.Contains(search) || t.Protocol == protocol)
+                : query.Where(t => t.Title.Contains(search));
+        }
+
+        var total = await query.CountAsync(ct);
+        var offset = (long)(filter.Page - 1) * filter.PageSize;
+        if (offset >= total) return new QueueSlice([], total);
+        var items = await query.OrderByDescending(t => t.Priority).ThenBy(t => t.CreatedAt)
+            .ThenBy(t => t.Protocol).Skip((int)offset).Take(filter.PageSize)
+            .Select(t => new QueueEntry(t.Protocol, t.Title, t.Status, t.Priority, t.CategoryId,
+                t.Category.Name, t.AssigneeId, t.Assignee == null ? null : t.Assignee.FullName,
+                t.CreatedAt, t.RowVersion)).ToArrayAsync(ct);
+        return new QueueSlice(items, total);
+    }
+
     public Task<Ticket?> FindAsync(User reader, long protocol, CancellationToken ct) =>
-        VisibleTickets(reader, protocol)
+        VisibleTickets(reader).Where(t => t.Protocol == protocol)
             .Include(t => t.Category).Include(t => t.Requester).Include(t => t.Assignee)
             .SingleOrDefaultAsync(ct);
 
     public async Task<HistorySlice?> HistoryAsync(User reader, long protocol, int page, int pageSize,
         CancellationToken ct)
     {
-        var ticketId = await VisibleTickets(reader, protocol).Select(t => (long?)t.Id).SingleOrDefaultAsync(ct);
+        var ticketId = await VisibleTickets(reader).Where(t => t.Protocol == protocol)
+            .Select(t => (long?)t.Id).SingleOrDefaultAsync(ct);
         if (ticketId is null) return null;
 
         var events = db.TicketHistory.AsNoTracking().Where(e => e.TicketId == ticketId.Value);

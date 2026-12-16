@@ -32,6 +32,15 @@ public sealed record TicketDetails(string Protocol, string Title, string Descrip
 [ProducesResponseType<ProblemDetails>(401)]
 public sealed class TicketsController(ITicketStore tickets, CurrentAccount account) : ControllerBase
 {
+    [HttpGet]
+    [ProducesResponseType<TicketPage>(200), ProducesResponseType<ProblemDetails>(400)]
+    public async Task<TicketPage> List([FromQuery] QueueRequest request, CancellationToken ct)
+    {
+        var result = await tickets.ListAsync(account.User, request.ToFilter(), ct);
+        return new TicketPage(result.Items.Select(TicketSummary.From).ToArray(), request.Page, request.PageSize,
+            result.Total, (int)Math.Ceiling((double)result.Total / request.PageSize));
+    }
+
     [HttpPost, Authorize(Roles = nameof(Role.Requester))]
     [Consumes("application/json")]
     [ProducesResponseType<TicketDetails>(201)]
