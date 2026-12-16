@@ -23,6 +23,10 @@ services.AddDbContext<SupportFlowDb>((sp, options) =>
 services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 services.AddScoped<CurrentAccount>();
 services.AddScoped<ITicketStore, TicketStore>();
+services.AddSingleton(sp => new AttachmentStorage(
+    sp.GetRequiredService<IConfiguration>()["Attachments:Directory"]
+        ?? Path.Combine(sp.GetRequiredService<IHostEnvironment>().ContentRootPath, ".supportflow-files"),
+    sp.GetRequiredService<ILogger<AttachmentStorage>>()));
 services.AddSingleton<JwtTokens>();
 services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
@@ -55,9 +59,21 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    await scope.ServiceProvider.GetRequiredService<AttachmentStorage>()
+        .RecoverAsync(scope.ServiceProvider.GetRequiredService<SupportFlowDb>(), CancellationToken.None);
+}
+
 app.UseExceptionHandler(handler => handler.Run(context =>
     ApiErrors.WriteAsync(context, 500, "INTERNAL_ERROR", "Falha inesperada ao processar a requisição.")));
 app.UseHttpsRedirection();
+app.UseStatusCodePages(status => status.HttpContext.Response.StatusCode switch
+{
+    415 => ApiErrors.WriteAsync(status.HttpContext, 415, "UNSUPPORTED_MEDIA_TYPE", "Tipo de conteúdo não aceito."),
+    413 => ApiErrors.WriteAsync(status.HttpContext, 413, "FILE_TOO_LARGE", "Envio acima do tamanho permitido."),
+    _ => Task.CompletedTask
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

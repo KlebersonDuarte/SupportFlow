@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);.supportflow-files/**</DefaultItemExcludes>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../SupportFlow.Core/SupportFlow.Core.csproj" />
     <ProjectReference Include="../SupportFlow.Infrastructure/SupportFlow.Infrastructure.csproj" />

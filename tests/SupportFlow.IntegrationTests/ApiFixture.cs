@@ -20,6 +20,7 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
     private readonly MsSqlContainer sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
     public string Password { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
     public string Key { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+    public string StoragePath { get; } = Directory.CreateTempSubdirectory("SupportFlowTests-").FullName;
 
     public Task InitializeAsync() => sql.StartAsync();
 
@@ -30,6 +31,7 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:SupportFlow"] = connection.ConnectionString,
+            ["Attachments:Directory"] = StoragePath,
             ["Seed:Password"] = Password,
             ["Jwt:Key"] = Key
         }));
@@ -65,5 +67,6 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await base.DisposeAsync();
         await sql.DisposeAsync();
+        Directory.Delete(StoragePath, recursive: true);
     }
 }
