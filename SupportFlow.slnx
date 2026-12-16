@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="src/SupportFlow.Core/SupportFlow.Core.csproj" />
+  <Project Path="src/SupportFlow.Infrastructure/SupportFlow.Infrastructure.csproj" />
+  <Project Path="src/SupportFlow.Api/SupportFlow.Api.csproj" />
+  <Project Path="tests/SupportFlow.UnitTests/SupportFlow.UnitTests.csproj" />
+  <Project Path="tests/SupportFlow.IntegrationTests/SupportFlow.IntegrationTests.csproj" />
+</Solution>

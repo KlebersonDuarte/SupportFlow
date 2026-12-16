@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "SupportFlow": {
+      "commandName": "Project",
+      "applicationUrl": "https://localhost:7243",
+      "launchBrowser": false,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}
