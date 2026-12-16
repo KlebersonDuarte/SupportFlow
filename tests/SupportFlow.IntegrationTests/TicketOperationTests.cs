@@ -11,6 +11,91 @@ public class TicketOperationTests(ApiFixture api)
 {
     private const string Root = "/api/v1/tickets";
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Competing_writers_commit_exactly_one_event(bool useAdmin)
+    {
+        using var carlos = await api.Login("carlos");
+        using var lia = await api.Login("lia");
+        using var admin = await api.Login("marina");
+        var ticket = await Open();
+        var path = PathOf(ticket);
+        var rowVersion = Version(ticket);
+        var assigneeId = await Id(lia);
+
+        var responses = await Task.WhenAll(
+            carlos.PostAsJsonAsync(path + "/claim", new { rowVersion }),
+            useAdmin ? admin.PostAsJsonAsync(path + "/assign", new { assigneeId, rowVersion })
+                : lia.PostAsJsonAsync(path + "/claim", new { rowVersion }));
+
+        var winner = Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
+        var loser = Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
+        await ProblemAssert.ReadAsync(loser, HttpStatusCode.Conflict, "TICKET_VERSION_CONFLICT");
+        var result = await Success(winner, ticket);
+        var history = await admin.GetFromJsonAsync<JsonElement>(path + "/history");
+        Assert.Equal(2, history.GetProperty("totalCount").GetInt32());
+        var change = history.GetProperty("items")[1];
+        Assert.Equal(result.GetProperty("assignee").GetProperty("id").GetInt64(),
+            change.GetProperty("toAssignee").GetProperty("id").GetInt64());
+        var current = await admin.GetFromJsonAsync<JsonElement>(path);
+        Assert.Equal(Version(result), Version(current));
+    }
+
+    [Fact]
+    public async Task History_failure_rolls_back_assignment_and_version()
+    {
+        var ticket = await Open();
+        var path = PathOf(ticket);
+        using var tech = await api.Login("carlos");
+        await api.WithDb(async db =>
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE TicketHistory WITH NOCHECK ADD CONSTRAINT TestRejectClaim CHECK (SequenceNumber <> 2)");
+            try
+            {
+                var failed = await tech.PostAsJsonAsync(path + "/claim", new { rowVersion = Version(ticket) });
+                await ProblemAssert.ReadAsync(failed, HttpStatusCode.InternalServerError, "INTERNAL_ERROR");
+                var current = await tech.GetFromJsonAsync<JsonElement>(path);
+                Assert.Equal(Version(ticket), Version(current));
+                Assert.Equal("Open", current.GetProperty("status").GetString());
+                Assert.Equal(JsonValueKind.Null, current.GetProperty("assignee").ValueKind);
+                var history = await tech.GetFromJsonAsync<JsonElement>(path + "/history");
+                Assert.Equal(1, history.GetProperty("totalCount").GetInt32());
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE TicketHistory DROP CONSTRAINT TestRejectClaim");
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Cannot_assign_to_inactive_technician_or_change_to_inactive_category()
+    {
+        using var admin = await api.Login("marina");
+        using var tech = await api.Login("carlos");
+        var ticket = await Open();
+        var path = PathOf(ticket);
+        await api.WithDb(async db =>
+        {
+            var inactive = new User
+            {
+                Email = "inactive@example.com", FullName = "Inativo", Role = Role.Technician, IsActive = false
+            };
+            db.Users.Add(inactive);
+            await db.SaveChangesAsync();
+            var rowVersion = Version(ticket);
+            var response = await admin.PostAsJsonAsync(path + "/assign", new { rowVersion, assigneeId = inactive.Id });
+            await ProblemAssert.ReadAsync(response, HttpStatusCode.UnprocessableEntity, "INVALID_ASSIGNEE");
+            var claimed = await Success(await tech.PostAsJsonAsync(path + "/claim", new { rowVersion }), ticket);
+            var category = await db.Categories.SingleAsync(c => !c.IsActive);
+            var request = new { rowVersion = Version(claimed), categoryId = category.Id };
+            await ProblemAssert.ReadAsync(await tech.PatchAsJsonAsync(path + "/category", request),
+                HttpStatusCode.UnprocessableEntity, "INVALID_CATEGORY");
+        });
+    }
+
     private async Task<JsonElement> Open()
     {
         using var owner = await api.Login();
