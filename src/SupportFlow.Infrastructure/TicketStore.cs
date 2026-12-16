@@ -35,14 +35,26 @@ public sealed class TicketStore(SupportFlowDb db) : ITicketStore
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
         var ticket = await db.Tickets
             .FromSql($"SELECT * FROM [Tickets] WITH (UPDLOCK) WHERE [Protocol] = {protocol}")
-            .Include(t => t.Category).Include(t => t.Assignee)
+            .Include(t => t.Category).Include(t => t.Assignee).Include(t => t.Requester)
             .SingleOrDefaultAsync(ct);
 
         if (ticket is null || (actor.Role == Role.Requester && actor.Id != ticket.RequesterId))
             return ChangeResult.Rejected(ChangeError.NotFound);
 
-        var target = change.AssigneeId is long id
-            ? await db.Users.SingleOrDefaultAsync(u => u.Id == id, ct) : null;
+        if (!await db.Users.AnyAsync(u => u.Id == actor.Id && u.IsActive && u.Role == actor.Role
+                && u.SecurityVersion == actor.SecurityVersion, ct))
+            return ChangeResult.Rejected(ChangeError.Forbidden);
+
+        User? target = null;
+        if (change.Action == TicketAction.Reopened)
+        {
+            // Select the last author before checking activity. Earlier attempts must never take precedence.
+            target = await db.TicketSolutions.Where(s => s.TicketId == ticket.Id)
+                .OrderByDescending(s => s.History.SequenceNumber)
+                .Select(s => s.History.Actor).FirstOrDefaultAsync(ct);
+        }
+        else if (change.AssigneeId is long id)
+            target = await db.Users.SingleOrDefaultAsync(u => u.Id == id, ct);
         var category = change.CategoryId is int categoryId
             ? await db.Categories.SingleOrDefaultAsync(c => c.Id == categoryId, ct) : null;
         var last = await db.TicketHistory.Where(e => e.TicketId == ticket.Id)
@@ -97,11 +109,31 @@ public sealed class TicketStore(SupportFlowDb db) : ITicketStore
             .Include(t => t.Category).Include(t => t.Requester).Include(t => t.Assignee)
             .SingleOrDefaultAsync(ct);
 
+    private Task<long?> VisibleTicketIdAsync(User reader, long protocol, CancellationToken ct) =>
+        VisibleTickets(reader).Where(t => t.Protocol == protocol)
+            .Select(t => (long?)t.Id).SingleOrDefaultAsync(ct);
+
+    public async Task<SolutionSlice?> SolutionsAsync(User reader, long protocol, int page, int pageSize,
+        CancellationToken ct)
+    {
+        var ticketId = await VisibleTicketIdAsync(reader, protocol, ct);
+        if (ticketId is null) return null;
+
+        var solutions = db.TicketSolutions.AsNoTracking().Where(s => s.TicketId == ticketId.Value);
+        var total = await solutions.CountAsync(ct);
+        var offset = (long)(page - 1) * pageSize;
+        if (offset >= total) return new SolutionSlice([], total);
+
+        var items = await solutions.Include(s => s.History).ThenInclude(e => e.Actor)
+            .OrderBy(s => s.History.SequenceNumber)
+            .Skip((int)offset).Take(pageSize).ToListAsync(ct);
+        return new SolutionSlice(items, total);
+    }
+
     public async Task<HistorySlice?> HistoryAsync(User reader, long protocol, int page, int pageSize,
         CancellationToken ct)
     {
-        var ticketId = await VisibleTickets(reader).Where(t => t.Protocol == protocol)
-            .Select(t => (long?)t.Id).SingleOrDefaultAsync(ct);
+        var ticketId = await VisibleTicketIdAsync(reader, protocol, ct);
         if (ticketId is null) return null;
 
         var events = db.TicketHistory.AsNoTracking().Where(e => e.TicketId == ticketId.Value);

@@ -1,7 +1,7 @@
 namespace SupportFlow.Core;
 
 public sealed record TicketChange(TicketAction Action, byte[] RowVersion, string? Reason = null,
-    long? AssigneeId = null, int? CategoryId = null, Priority? Priority = null);
+    long? AssigneeId = null, int? CategoryId = null, Priority? Priority = null, string? Resolution = null);
 
 public enum ChangeError
 {
@@ -19,18 +19,14 @@ public sealed partial class Ticket
         int sequence, DateTime now)
     {
         var action = change.Action;
-        var fromQueue = action is TicketAction.Claimed or TicketAction.Assigned;
-        var administrative = action is TicketAction.Assigned or TicketAction.Transferred;
-        if (!actor.IsActive || actor.Role != (administrative ? Role.Admin : Role.Technician))
-            return ChangeError.Forbidden;
-        if (!administrative && !fromQueue && Status == TicketStatus.InProgress && AssigneeId != actor.Id)
-            return ChangeError.Forbidden;
+        if (!actor.IsActive || !CanPerform(actor, action)) return ChangeError.Forbidden;
         if (!RowVersion.SequenceEqual(change.RowVersion)) return ChangeError.StaleVersion;
-        if (Status != (fromQueue ? TicketStatus.Open : TicketStatus.InProgress))
-            return ChangeError.InvalidState;
+        if (Status != RequiredStatus(action)) return ChangeError.InvalidState;
 
+        TicketSolution? solution = null;
         var reason = change.Reason?.Trim();
         if (action is TicketAction.Transferred or TicketAction.ReturnedToQueue or TicketAction.PriorityChanged
+            or TicketAction.Reopened or TicketAction.Cancelled or TicketAction.AdministrativelyClosed
             && (string.IsNullOrEmpty(reason) || change.Reason!.Length > 1000))
             return ChangeError.InvalidInput;
 
@@ -41,17 +37,40 @@ public sealed partial class Ticket
         switch (action)
         {
             case TicketAction.Claimed:
-                SetOwner(actor);
+                SetStatus(TicketStatus.InProgress, actor);
                 break;
             case TicketAction.Assigned:
             case TicketAction.Transferred:
                 if (target is not { IsActive: true, Role: Role.Technician }
                     || target.Id != change.AssigneeId || target.Id == AssigneeId)
                     return ChangeError.InvalidAssignee;
-                SetOwner(target);
+                SetStatus(TicketStatus.InProgress, target);
                 break;
             case TicketAction.ReturnedToQueue:
-                SetOwner(null);
+                SetStatus(TicketStatus.Open);
+                break;
+            case TicketAction.Resolved:
+                if (string.IsNullOrWhiteSpace(change.Resolution) || change.Resolution.Length > TicketSolution.MaxLength)
+                    return ChangeError.InvalidInput;
+                solution = new TicketSolution { Content = change.Resolution.Trim() };
+                SetStatus(TicketStatus.Resolved);
+                break;
+            case TicketAction.Reopened:
+                if (target is null) return ChangeError.InvalidState;
+                if (target is { IsActive: true, Role: Role.Technician })
+                    SetStatus(TicketStatus.InProgress, target);
+                else
+                    SetStatus(TicketStatus.Open);
+                break;
+            case TicketAction.AdministrativelyClosed:
+            case TicketAction.Confirmed:
+                if (action == TicketAction.AdministrativelyClosed && Requester.IsActive)
+                    return ChangeError.InvalidState;
+                SetStatus(TicketStatus.Closed);
+                ClosedAt = now;
+                break;
+            case TicketAction.Cancelled:
+                SetStatus(TicketStatus.Cancelled);
                 break;
             case TicketAction.CategoryChanged:
                 if (category is not { IsActive: true } || category.Id != change.CategoryId)
@@ -73,7 +92,7 @@ public sealed partial class Ticket
         History.Add(new TicketEvent
         {
             SequenceNumber = sequence, Action = action, ActorId = actor.Id, CreatedAt = now,
-            Reason = reason, FromStatus = oldStatus, ToStatus = Status,
+            Reason = reason, Solution = solution, FromStatus = oldStatus, ToStatus = Status,
             FromAssigneeId = oldAssignee, ToAssigneeId = AssigneeId,
             FromCategoryId = oldCategory.Id, FromCategoryName = oldCategory.Name,
             ToCategoryId = Category.Id, ToCategoryName = Category.Name,
@@ -82,10 +101,30 @@ public sealed partial class Ticket
         return null;
     }
 
-    private void SetOwner(User? owner)
+    private bool CanPerform(User actor, TicketAction action) => action switch
+    {
+        TicketAction.Cancelled or TicketAction.Confirmed or TicketAction.Reopened =>
+            actor.Role == Role.Requester && actor.Id == RequesterId,
+        TicketAction.Assigned or TicketAction.Transferred or TicketAction.AdministrativelyClosed =>
+            actor.Role == Role.Admin,
+        TicketAction.Claimed => actor.Role == Role.Technician,
+        TicketAction.Resolved or TicketAction.ReturnedToQueue or TicketAction.CategoryChanged
+            or TicketAction.PriorityChanged => actor.Role == Role.Technician
+                && (Status != TicketStatus.InProgress || AssigneeId == actor.Id),
+        _ => false
+    };
+
+    private static TicketStatus RequiredStatus(TicketAction action) => action switch
+    {
+        TicketAction.Claimed or TicketAction.Assigned or TicketAction.Cancelled => TicketStatus.Open,
+        TicketAction.Confirmed or TicketAction.Reopened or TicketAction.AdministrativelyClosed => TicketStatus.Resolved,
+        _ => TicketStatus.InProgress
+    };
+
+    private void SetStatus(TicketStatus status, User? owner = null)
     {
         Assignee = owner;
         AssigneeId = owner?.Id;
-        Status = owner is null ? TicketStatus.Open : TicketStatus.InProgress;
+        Status = status;
     }
 }
