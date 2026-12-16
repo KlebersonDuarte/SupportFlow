@@ -297,4 +297,44 @@ public class TicketLifecycleTests(ApiFixture api)
             }
         });
     }
+
+    [Fact]
+    public async Task Every_lifecycle_write_requires_a_version_and_an_eligible_state()
+    {
+        using var ana = await api.Login();
+        using var admin = await api.Login("marina");
+        using var tech = await api.Login("carlos");
+        var opened = await Open(ana);
+        var path = PathOf(opened);
+        var claimed = await Change(tech, opened, "claim", "InProgress");
+
+        async Task CheckVersion(HttpClient client, string action, object missing)
+        {
+            await ProblemAssert.ReadAsync(await client.PostAsJsonAsync(path + "/" + action, missing),
+                HttpStatusCode.BadRequest, "VALIDATION_ERROR");
+        }
+
+        var reason = new { reason = "Motivo informado" };
+        await CheckVersion(ana, "cancel", reason);
+        await CheckVersion(ana, "reopen", reason);
+        await CheckVersion(ana, "confirm", new { });
+        await CheckVersion(admin, "administrative-close", reason);
+        await CheckVersion(tech, "resolve", new { resolution = "Cabo novo" });
+
+        var body = new { rowVersion = Version(claimed), reason = "Motivo informado" };
+        foreach (var action in new[] { "cancel", "confirm", "reopen" })
+            await ProblemAssert.ReadAsync(await ana.PostAsJsonAsync(path + "/" + action, body),
+                HttpStatusCode.Conflict, "INVALID_TICKET_STATE");
+
+        await WhileInactive("ana", async () =>
+        {
+            await ProblemAssert.ReadAsync(await admin.PostAsJsonAsync(path + "/administrative-close", body),
+                HttpStatusCode.Conflict, "INVALID_TICKET_STATE");
+            var current = await admin.GetFromJsonAsync<JsonElement>(path);
+            Assert.Equal(Version(claimed), Version(current));
+            Assert.Equal("InProgress", current.GetProperty("status").GetString());
+            var history = await admin.GetFromJsonAsync<JsonElement>(path + "/history");
+            Assert.Equal(2, history.GetProperty("totalCount").GetInt32());
+        });
+    }
 }
