@@ -214,6 +214,40 @@ public class TicketOperationTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Return_and_classification_require_an_in_progress_ticket_and_its_assigned_technician()
+    {
+        using var carlos = await api.Login("carlos");
+        using var lia = await api.Login("lia");
+        using var admin = await api.Login("marina");
+        using var requester = await api.Login();
+        var ticket = await Open();
+        var path = PathOf(ticket);
+        var categories = await carlos.GetFromJsonAsync<JsonElement[]>("/api/v1/categories");
+        var categoryId = categories![1].GetProperty("id").GetInt32();
+
+        async Task AssertRejected(HttpClient client, string rowVersion, HttpStatusCode status, string code)
+        {
+            await ProblemAssert.ReadAsync(await client.PostAsJsonAsync(path + "/return-to-queue",
+                new { rowVersion, reason = "Redistribuição" }), status, code);
+            await ProblemAssert.ReadAsync(await client.PatchAsJsonAsync(path + "/category",
+                new { rowVersion, categoryId }), status, code);
+            await ProblemAssert.ReadAsync(await client.PatchAsJsonAsync(path + "/priority",
+                new { rowVersion, priority = "High", reason = "Bloqueio" }), status, code);
+        }
+
+        await AssertRejected(carlos, Version(ticket), HttpStatusCode.Conflict, "INVALID_TICKET_STATE");
+        var claimed = await Success(await carlos.PostAsJsonAsync(path + "/claim",
+            new { rowVersion = Version(ticket) }), ticket);
+        foreach (var client in new[] { lia, admin, requester })
+            await AssertRejected(client, Version(claimed), HttpStatusCode.Forbidden, "FORBIDDEN");
+
+        var detail = await carlos.GetFromJsonAsync<JsonElement>(path);
+        Assert.Equal(Version(claimed), Version(detail));
+        var history = await carlos.GetFromJsonAsync<JsonElement>(path + "/history");
+        Assert.Equal(2, history.GetProperty("totalCount").GetInt32());
+    }
+
+    [Fact]
     public async Task Missing_or_malformed_versions_and_invalid_reasons_are_rejected()
     {
         using var tech = await api.Login("carlos");
