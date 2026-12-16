@@ -5,7 +5,7 @@ public enum Priority : byte { Normal = 1, High }
 public enum TicketAction : byte
 {
     Created = 1, Claimed, Assigned, Transferred, ReturnedToQueue, CategoryChanged, PriorityChanged,
-    Resolved, Confirmed, Reopened, Cancelled, AdministrativelyClosed
+    Resolved, Confirmed, Reopened, Cancelled, AdministrativelyClosed, Commented, AttachmentsAdded
 }
 
 public sealed partial class Ticket

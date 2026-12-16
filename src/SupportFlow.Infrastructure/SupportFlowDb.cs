@@ -10,6 +10,8 @@ public sealed class SupportFlowDb(DbContextOptions<SupportFlowDb> options) : DbC
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<TicketEvent> TicketHistory => Set<TicketEvent>();
     public DbSet<TicketSolution> TicketSolutions => Set<TicketSolution>();
+    public DbSet<TicketComment> TicketComments => Set<TicketComment>();
+    public DbSet<TicketAttachment> TicketAttachments => Set<TicketAttachment>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -62,6 +64,24 @@ public sealed class SupportFlowDb(DbContextOptions<SupportFlowDb> options) : DbC
         solutions.HasOne(s => s.History).WithOne(e => e.Solution)
             .HasForeignKey<TicketSolution>(s => new { s.TicketId, s.HistoryId })
             .HasPrincipalKey<TicketEvent>(e => new { e.TicketId, e.Id });
+
+        var comments = model.Entity<TicketComment>();
+        comments.Property(c => c.Body).HasMaxLength(TicketComment.MaxLength);
+        comments.HasOne<Ticket>().WithMany().HasForeignKey(c => c.TicketId);
+        comments.HasOne(c => c.Author).WithMany().HasForeignKey(c => c.AuthorId);
+        comments.HasIndex(c => new { c.TicketId, c.CreatedAt, c.Id });
+
+        var attachments = model.Entity<TicketAttachment>();
+        attachments.Property(a => a.OriginalFileName).HasMaxLength(255);
+        attachments.Property(a => a.ContentType).HasMaxLength(100);
+        attachments.Property(a => a.StorageKey).HasMaxLength(255);
+        attachments.Property(a => a.Sha256Hash).HasColumnType("binary(32)");
+        attachments.HasIndex(a => a.StorageKey).IsUnique();
+        attachments.HasOne<Ticket>().WithMany().HasForeignKey(a => a.TicketId);
+        attachments.HasOne(a => a.UploadedBy).WithMany().HasForeignKey(a => a.UploadedById);
+        attachments.HasOne<TicketComment>().WithMany(c => c.Attachments)
+            .HasForeignKey(a => new { a.TicketId, a.CommentId })
+            .HasPrincipalKey(c => new { c.TicketId, c.Id });
 
         foreach (var fk in model.Model.GetEntityTypes().SelectMany(t => t.GetForeignKeys()))
             fk.DeleteBehavior = DeleteBehavior.Restrict;
