@@ -76,7 +76,8 @@ public sealed class TicketStore(SupportFlowDb db) : ITicketStore
         var offset = (long)(page - 1) * pageSize;
         if (offset >= total) return new HistorySlice([], total);
 
-        var items = await events.Include(e => e.Actor).OrderBy(e => e.SequenceNumber)
+        var items = await events.Include(e => e.Actor).Include(e => e.FromAssignee).Include(e => e.ToAssignee)
+            .OrderBy(e => e.SequenceNumber)
             .Skip((int)offset).Take(pageSize).ToListAsync(ct);
         return new HistorySlice(items, total);
     }

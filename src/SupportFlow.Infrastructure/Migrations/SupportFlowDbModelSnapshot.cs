@@ -145,6 +145,9 @@ namespace SupportFlow.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<long?>("FromAssigneeId")
+                        .HasColumnType("bigint");
+
                     b.Property<int?>("FromCategoryId")
                         .HasColumnType("int");
 
@@ -168,6 +171,9 @@ namespace SupportFlow.Infrastructure.Migrations
                     b.Property<long>("TicketId")
                         .HasColumnType("bigint");
 
+                    b.Property<long?>("ToAssigneeId")
+                        .HasColumnType("bigint");
+
                     b.Property<int?>("ToCategoryId")
                         .HasColumnType("int");
 
@@ -185,7 +191,11 @@ namespace SupportFlow.Infrastructure.Migrations
 
                     b.HasIndex("ActorId");
 
+                    b.HasIndex("FromAssigneeId");
+
                     b.HasIndex("FromCategoryId");
+
+                    b.HasIndex("ToAssigneeId");
 
                     b.HasIndex("ToCategoryId");
 
@@ -284,6 +294,11 @@ namespace SupportFlow.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("SupportFlow.Core.User", "FromAssignee")
+                        .WithMany()
+                        .HasForeignKey("FromAssigneeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SupportFlow.Core.Category", null)
                         .WithMany()
                         .HasForeignKey("FromCategoryId")
@@ -295,12 +310,21 @@ namespace SupportFlow.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("SupportFlow.Core.User", "ToAssignee")
+                        .WithMany()
+                        .HasForeignKey("ToAssigneeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SupportFlow.Core.Category", null)
                         .WithMany()
                         .HasForeignKey("ToCategoryId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Actor");
+
+                    b.Navigation("FromAssignee");
+
+                    b.Navigation("ToAssignee");
                 });
 
             modelBuilder.Entity("SupportFlow.Core.Ticket", b =>

@@ -2,7 +2,10 @@ namespace SupportFlow.Core;
 
 public enum TicketStatus : byte { Open = 1, InProgress, Resolved, Closed, Cancelled }
 public enum Priority : byte { Normal = 1, High }
-public enum TicketAction : byte { Created = 1 }
+public enum TicketAction : byte
+{
+    Created = 1, Claimed, Assigned, Transferred, ReturnedToQueue, CategoryChanged, PriorityChanged
+}
 
 public sealed class Ticket
 {
@@ -66,6 +69,10 @@ public sealed class TicketEvent
     public TicketAction Action { get; init; }
     public TicketStatus? FromStatus { get; init; }
     public TicketStatus? ToStatus { get; init; }
+    public long? FromAssigneeId { get; init; }
+    public User? FromAssignee { get; init; }
+    public long? ToAssigneeId { get; init; }
+    public User? ToAssignee { get; init; }
     public int? FromCategoryId { get; init; }
     public int? ToCategoryId { get; init; }
     public string? FromCategoryName { get; init; }

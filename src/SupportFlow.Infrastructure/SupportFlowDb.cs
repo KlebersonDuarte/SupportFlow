@@ -49,6 +49,8 @@ public sealed class SupportFlowDb(DbContextOptions<SupportFlowDb> options) : DbC
         history.Property(e => e.ToCategoryName).HasMaxLength(100);
         history.Property(e => e.Reason).HasMaxLength(1000);
         history.HasOne(e => e.Actor).WithMany().HasForeignKey(e => e.ActorId);
+        history.HasOne(e => e.FromAssignee).WithMany().HasForeignKey(e => e.FromAssigneeId);
+        history.HasOne(e => e.ToAssignee).WithMany().HasForeignKey(e => e.ToAssigneeId);
         history.HasOne<Category>().WithMany().HasForeignKey(e => e.FromCategoryId);
         history.HasOne<Category>().WithMany().HasForeignKey(e => e.ToCategoryId);
 

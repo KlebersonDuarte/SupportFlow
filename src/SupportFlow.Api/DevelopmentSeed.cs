@@ -19,6 +19,7 @@ internal static class DevelopmentSeed
             ("Ana Lima", "ana@example.com", Role.Requester),
             ("Bruno Dias", "bruno@example.com", Role.Requester),
             ("Carlos Silva", "carlos@example.com", Role.Technician),
+            ("Lia Costa", "lia@example.com", Role.Technician),
             ("Marina Reis", "marina@example.com", Role.Admin)
         ];
         foreach (var (name, email, role) in accounts)
