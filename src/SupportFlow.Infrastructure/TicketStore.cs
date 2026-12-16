@@ -29,6 +29,39 @@ public sealed class TicketStore(SupportFlowDb db) : ITicketStore
             : query.Where(t => t.RequesterId == reader.Id);
     }
 
+    public async Task<ChangeResult> ChangeAsync(User actor, long protocol, TicketChange change, CancellationToken ct)
+    {
+        // Serialize writers for this protocol before allocating the next history sequence.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var ticket = await db.Tickets
+            .FromSql($"SELECT * FROM [Tickets] WITH (UPDLOCK) WHERE [Protocol] = {protocol}")
+            .Include(t => t.Category).Include(t => t.Assignee)
+            .SingleOrDefaultAsync(ct);
+
+        if (ticket is null || (actor.Role == Role.Requester && actor.Id != ticket.RequesterId))
+            return ChangeResult.Rejected(ChangeError.NotFound);
+
+        var target = change.AssigneeId is long id
+            ? await db.Users.SingleOrDefaultAsync(u => u.Id == id, ct) : null;
+        var category = change.CategoryId is int categoryId
+            ? await db.Categories.SingleOrDefaultAsync(c => c.Id == categoryId, ct) : null;
+        var last = await db.TicketHistory.Where(e => e.TicketId == ticket.Id)
+            .MaxAsync(e => e.SequenceNumber, ct);
+        var error = ticket.Apply(actor, change, target, category, last + 1, DateTime.UtcNow);
+        if (error.HasValue) return ChangeResult.Rejected(error.Value);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return new ChangeResult(ticket, null);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ChangeResult.Rejected(ChangeError.StaleVersion);
+        }
+    }
+
     public async Task<QueueSlice> ListAsync(User reader, QueueFilter filter, CancellationToken ct)
     {
         var query = VisibleTickets(reader);

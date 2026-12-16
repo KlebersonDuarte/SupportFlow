@@ -7,7 +7,7 @@ public enum TicketAction : byte
     Created = 1, Claimed, Assigned, Transferred, ReturnedToQueue, CategoryChanged, PriorityChanged
 }
 
-public sealed class Ticket
+public sealed partial class Ticket
 {
     public const int MaxTitleLength = 150;
     public const int MaxDescriptionLength = 4000;
