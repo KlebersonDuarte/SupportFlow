@@ -79,6 +79,19 @@ public sealed class TicketsController(ITicketStore tickets, CurrentAccount accou
             history.Total, (int)Math.Ceiling((double)history.Total / pageSize));
     }
 
+    [HttpGet("{protocol}/solutions")]
+    [ProducesResponseType<SolutionPage>(200), ProducesResponseType<ProblemDetails>(400)]
+    [ProducesResponseType<ProblemDetails>(404)]
+    public async Task<ActionResult<SolutionPage>> Solutions(string protocol, CancellationToken ct,
+        [FromQuery, Range(1, int.MaxValue)] int page = 1, [FromQuery, Range(1, 100)] int pageSize = 20)
+    {
+        if (!TicketProtocol.TryParse(protocol, out var number)) return Missing();
+        var solutions = await tickets.SolutionsAsync(account.User, number, page, pageSize, ct);
+        if (solutions is null) return Missing();
+        return new SolutionPage(solutions.Items.Select(SolutionItem.From).ToArray(), page, pageSize,
+            solutions.Total, (int)Math.Ceiling((double)solutions.Total / pageSize));
+    }
+
     private ObjectResult Missing() => ApiErrors.Result(HttpContext, 404, "RESOURCE_NOT_FOUND",
         "Chamado não encontrado.");
 }

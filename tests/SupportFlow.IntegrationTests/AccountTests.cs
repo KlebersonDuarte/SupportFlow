@@ -27,11 +27,15 @@ public class AccountTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task All_five_private_operations_require_authentication()
+    public async Task Private_operations_require_authentication()
     {
         using var client = api.Client();
-        foreach (var path in new[] { "auth/me", "categories", "tickets/SF-000001", "tickets/SF-000001/history" })
+        foreach (var path in new[] { "auth/me", "categories", "tickets/SF-000001", "tickets/SF-000001/history",
+                     "tickets/SF-000001/solutions" })
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/" + path)).StatusCode);
+        foreach (var action in new[] { "resolve", "reopen", "confirm", "cancel", "administrative-close" })
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await client.PostAsJsonAsync("/api/v1/tickets/SF-000001/" + action, new { })).StatusCode);
         var response = await client.PostAsJsonAsync("/api/v1/tickets", new { });
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -42,7 +46,7 @@ public class AccountTests(ApiFixture api)
         using var client = api.Client();
         var spec = await client.GetFromJsonAsync<JsonElement>("/swagger/v1/swagger.json");
         var paths = spec.GetProperty("paths");
-        Assert.Equal(13, paths.EnumerateObject().Sum(path =>
+        Assert.Equal(19, paths.EnumerateObject().Sum(path =>
             path.Value.EnumerateObject().Count(p => p.Name is "get" or "post" or "patch")));
         var tickets = paths.GetProperty("/api/v1/tickets");
         Assert.True(tickets.TryGetProperty("get", out _));

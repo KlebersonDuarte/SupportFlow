@@ -11,6 +11,13 @@ public class VersionRequest
     public required byte[] RowVersion { get; init; }
 }
 
+public sealed class ResolutionRequest : VersionRequest
+{
+    [Required(ErrorMessage = "O campo solução é obrigatório.")]
+    [MaxLength(TicketSolution.MaxLength, ErrorMessage = "O campo solução aceita até 4000 caracteres.")]
+    public required string Resolution { get; init; }
+}
+
 public sealed class AssignmentRequest : VersionRequest
 {
     [Range(1L, long.MaxValue)] public required long AssigneeId { get; init; }
@@ -76,6 +83,26 @@ public sealed class TicketOperationsController(ITicketStore tickets, CurrentAcco
     [HttpPatch("priority")]
     public Task<IActionResult> ChangePriority(string protocol, PriorityRequest request, CancellationToken ct) =>
         Change(protocol, new(TicketAction.PriorityChanged, request.RowVersion, request.Reason, Priority: request.Priority), ct);
+
+    [HttpPost("resolve")]
+    public Task<IActionResult> Resolve(string protocol, ResolutionRequest request, CancellationToken ct) =>
+        Change(protocol, new(TicketAction.Resolved, request.RowVersion, Resolution: request.Resolution), ct);
+
+    [HttpPost("confirm")]
+    public Task<IActionResult> Confirm(string protocol, VersionRequest request, CancellationToken ct) =>
+        Change(protocol, new(TicketAction.Confirmed, request.RowVersion), ct);
+
+    [HttpPost("reopen")]
+    public Task<IActionResult> Reopen(string protocol, ReasonRequest request, CancellationToken ct) =>
+        Change(protocol, new(TicketAction.Reopened, request.RowVersion, request.Reason), ct);
+
+    [HttpPost("cancel")]
+    public Task<IActionResult> Cancel(string protocol, ReasonRequest request, CancellationToken ct) =>
+        Change(protocol, new(TicketAction.Cancelled, request.RowVersion, request.Reason), ct);
+
+    [HttpPost("administrative-close")]
+    public Task<IActionResult> AdministrativeClose(string protocol, ReasonRequest request, CancellationToken ct) =>
+        Change(protocol, new(TicketAction.AdministrativelyClosed, request.RowVersion, request.Reason), ct);
 
     private async Task<IActionResult> Change(string protocol, TicketChange change, CancellationToken ct)
     {
