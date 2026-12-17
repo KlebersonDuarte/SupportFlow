@@ -43,7 +43,7 @@ Todas as rotas ficam sob `/api/v1`. Os cinco logins de demonstração usam o val
 | bruno@example.com | Solicitante | Testar isolamento entre usuários |
 | carlos@example.com | Técnico | Assumir, classificar, devolver e resolver chamados sob sua responsabilidade |
 | lia@example.com | Técnica | Receber transferências e testar as mesmas ações de Carlos |
-| marina@example.com | Administradora | Atribuir, transferir e encerrar chamados resolvidos de solicitantes inativos |
+| marina@example.com | Administradora | Gerenciar contas e categorias, atribuir, transferir e encerrar chamados resolvidos de solicitantes inativos |
 
 1. Em `POST /auth/login`, use o e-mail de Ana e a senha local. Copie apenas o valor de `accessToken`. Em **Authorize**, cole o token sem o prefixo Bearer. O JWT dura 15 minutos.
 2. Execute `GET /auth/me` e confira a identidade. Execute `GET /categories` e escolha um ID ativo.
@@ -150,7 +150,22 @@ A pasta privada `src/SupportFlow.Api/.supportflow-files/` fica fora do diretóri
 
 A API só permite download de registros confirmados. Durante um envio, cada arquivo tem um marcador `.pending`. Na inicialização, a API verifica os marcadores de envios interrompidos, mantém arquivos referenciados no banco, remove resíduos sem referência e ignora envios ainda em andamento.
 
-O botão de saída do Swagger limpa o token do navegador. Logout global fica para uma entrega posterior.
+### Administrar contas e categorias
+
+Entre como Marina. Use `GET /admin/users` e `GET /admin/categories` para consultar todos os registros, inclusive os inativos. As páginas começam em 1 e trazem 20 itens por padrão, com limite de 100. As onze operações administrativas exigem o perfil `Admin`.
+
+1. Em `POST /admin/categories`, envie `{"name":"Impressoras","description":"Impressão local"}`. Guarde o ID da resposta 201.
+2. Em `POST /admin/users`, informe `fullName`, `email`, `password` e `role`. Use um e-mail de teste novo, uma senha exclusiva e o perfil `Technician`. Consulte `GET /admin/users/{id}` e confira o cadastro ativo. E-mail ou categoria em duplicidade retorna 409.
+3. Faça login com o técnico e guarde o token. Com Ana, abra um chamado na categoria criada. Com Marina, use `POST /tickets/{protocol}/assign` com o ID do técnico e a `rowVersion` do chamado.
+4. Tente `POST /admin/users/{id}/deactivate` para o técnico. Espere 409 com `TECHNICIAN_BUSY`. Transfira o chamado para Lia, informando o motivo e a versão atual. Agora a desativação deve retornar 204. O token antigo recebe 401 em `GET /auth/me`, inclusive depois de `POST /admin/users/{id}/activate`. A última conta administrativa ativa é protegida por 409 com `LAST_ACTIVE_ADMIN`.
+5. Use `PATCH /admin/categories/{id}` para renomear a categoria. Omitir a descrição mantém o texto e enviar `{"description":null}` limpa o campo. Execute `POST /admin/categories/{id}/deactivate`. A categoria sai de `GET /categories`, novas seleções retornam 422 e o histórico preserva o nome original do evento. Use `POST /admin/categories/{id}/activate` para disponibilizá-la novamente.
+6. Repita uma ativação ou desativação. O resultado continua 204 e a API preserva os dados e as sessões existentes.
+
+`PATCH /admin/users/{id}` aceita somente `fullName` e `email`. Mudar o e-mail encerra as sessões dessa conta. Mudar apenas o nome mantém o acesso. Os perfis de criação são `Requester`, `Technician` e `Admin`. A primeira carga de usuários acontece apenas com a tabela vazia. Se alterar um e-mail de demonstração, use o novo endereço nos próximos logins, inclusive após reiniciar a API.
+
+### Encerrar todas as sessões
+
+Entre duas vezes na mesma conta e guarde os dois tokens. Use um deles em `POST /auth/logout` sem corpo e confira o retorno 204. Em `GET /auth/me`, ambos passam a receber 401. Outras contas continuam conectadas. O botão de saída do Swagger apenas limpa o token do navegador.
 
 ## Testar e manter
 
@@ -177,7 +192,7 @@ Se mudar dependências, repita `dotnet restore` antes do teste. O primeiro uso p
 | Projeto | Responsabilidade |
 | --- | --- |
 | SupportFlow.Api | Controllers, JWT, erros, Swagger e inicialização local |
-| SupportFlow.Core | Protocolo, fila, distribuição, classificação, ciclo do chamado e contrato de persistência |
+| SupportFlow.Core | Contas, categorias, protocolo, fila, distribuição, classificação, ciclo do chamado e contratos de persistência |
 | SupportFlow.Infrastructure | EF Core, migrations, gravação transacional e leituras autorizadas |
 | SupportFlow.UnitTests | Domínio e protocolo |
 | SupportFlow.IntegrationTests | Contratos HTTP, autenticação e SQL Server real |
