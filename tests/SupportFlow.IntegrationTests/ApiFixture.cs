@@ -17,16 +17,29 @@ public sealed class ApiCollection : ICollectionFixture<ApiFixture>;
 
 public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly MsSqlContainer sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
+    private readonly MsSqlContainer? sql;
+    private readonly string? composePassword = Environment.GetEnvironmentVariable("SUPPORTFLOW_TEST_SQL_PASSWORD");
+
+    public ApiFixture()
+    {
+        if (string.IsNullOrEmpty(composePassword))
+            sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
+    }
     public string Password { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
     public string Key { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
     public string StoragePath { get; } = Directory.CreateTempSubdirectory("SupportFlowTests-").FullName;
 
-    public Task InitializeAsync() => sql.StartAsync();
+    public Task InitializeAsync() => sql?.StartAsync() ?? Task.CompletedTask;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        var connection = new SqlConnectionStringBuilder(sql.GetConnectionString()) { InitialCatalog = "SupportFlowTests" };
+        var connection = sql is not null
+            ? new SqlConnectionStringBuilder(sql.GetConnectionString())
+            : new SqlConnectionStringBuilder
+            {
+                DataSource = "test-sql", UserID = "sa", Password = composePassword!, TrustServerCertificate = true
+            };
+        connection.InitialCatalog = "SupportFlowTests";
         builder.UseEnvironment("Development");
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -66,7 +79,7 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
     async Task IAsyncLifetime.DisposeAsync()
     {
         await base.DisposeAsync();
-        await sql.DisposeAsync();
+        if (sql is not null) await sql.DisposeAsync();
         Directory.Delete(StoragePath, recursive: true);
     }
 }

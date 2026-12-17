@@ -1,0 +1,37 @@
+services:
+  test-sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${SUPPORTFLOW_TEST_SQL_PASSWORD:?Execute Test-Docker.ps1}
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' -b >/dev/null"]
+      interval: 5s
+      timeout: 10s
+      retries: 90
+  tests:
+    image: mcr.microsoft.com/dotnet/sdk:10.0
+    depends_on:
+      test-sql:
+        condition: service_healthy
+    environment:
+      SUPPORTFLOW_TEST_SQL_PASSWORD: ${SUPPORTFLOW_TEST_SQL_PASSWORD:?Execute Test-Docker.ps1}
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    volumes:
+      - type: bind
+        source: ${SUPPORTFLOW_DOCKER_INPUT:?Execute Test-Docker.ps1}
+        target: /input
+        read_only: true
+    working_dir: /work
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        cp -R /input/source/. .
+        dotnet restore SupportFlow.slnx --source /input/packages
+        dotnet build SupportFlow.slnx -c Release --no-restore -m:1
+        dotnet test SupportFlow.slnx -c Release --no-build
+networks:
+  default:
+    internal: true
