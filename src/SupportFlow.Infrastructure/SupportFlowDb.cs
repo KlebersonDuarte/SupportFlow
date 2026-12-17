@@ -13,6 +13,18 @@ public sealed class SupportFlowDb(DbContextOptions<SupportFlowDb> options) : DbC
     public DbSet<TicketComment> TicketComments => Set<TicketComment>();
     public DbSet<TicketAttachment> TicketAttachments => Set<TicketAttachment>();
 
+    // Take this before any row locks. Assignments can run in parallel, deactivation needs a stable set.
+    internal Task LockAccountStatusAsync(bool exclusive, CancellationToken ct)
+    {
+        var mode = exclusive ? "Exclusive" : "Shared";
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            DECLARE @result int;
+            EXEC @result = sys.sp_getapplock @Resource = N'SupportFlow.AccountStatus',
+                @LockMode = {mode}, @LockOwner = N'Transaction', @LockTimeout = 10000;
+            IF @result < 0 THROW 51000, 'Account status lock unavailable', 1;
+            """, ct);
+    }
+
     protected override void OnModelCreating(ModelBuilder model)
     {
         var users = model.Entity<User>();

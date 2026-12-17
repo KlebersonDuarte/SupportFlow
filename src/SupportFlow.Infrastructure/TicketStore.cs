@@ -52,6 +52,8 @@ public sealed partial class TicketStore(SupportFlowDb db, AttachmentStorage stor
     public async Task<ChangeResult> ChangeAsync(User actor, long protocol, TicketChange change, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        if (change.Action is TicketAction.Claimed or TicketAction.Assigned or TicketAction.Transferred or TicketAction.Reopened)
+            await db.LockAccountStatusAsync(exclusive: false, ct);
         var ticket = await LockTicketAsync(protocol, ct);
         if (ticket is null || (actor.Role == Role.Requester && actor.Id != ticket.RequesterId))
             return ChangeResult.Rejected(ChangeError.NotFound);
