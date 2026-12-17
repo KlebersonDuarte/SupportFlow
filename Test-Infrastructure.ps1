@@ -26,6 +26,11 @@ if ($arm.parameters.jwtKey.type -ne 'securestring' -or $stack.parameters.jwtKey.
     throw 'Check secret handling in the template.'
 }
 $sql = $stack.resources | Where-Object type -eq 'Microsoft.Sql/servers'
+$registry = $stack.resources | Where-Object type -eq 'Microsoft.ContainerRegistry/registries'
+if ($registry.properties.adminUserEnabled -ne $false -or
+    $registry.properties.roleAssignmentMode -ne 'LegacyRegistryPermissions') {
+    throw 'Expected a registry compatible with the managed identity AcrPull role.'
+}
 if ($sql.properties.administrators.azureADOnlyAuthentication -ne $true) {
     throw 'Azure SQL must use Microsoft Entra authentication.'
 }

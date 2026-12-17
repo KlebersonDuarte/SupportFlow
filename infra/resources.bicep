@@ -47,7 +47,7 @@ resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' 
   tags: tags
 }
 
-resource registry 'Microsoft.ContainerRegistry/registries@2025-04-01' = {
+resource registry 'Microsoft.ContainerRegistry/registries@2025-11-01' = {
   name: 'sfd${suffix}'
   location: location
   tags: tags
@@ -55,6 +55,7 @@ resource registry 'Microsoft.ContainerRegistry/registries@2025-04-01' = {
   properties: {
     adminUserEnabled: false
     anonymousPullEnabled: false
+    roleAssignmentMode: 'LegacyRegistryPermissions'
     policies: {
       azureADAuthenticationAsArmPolicy: { status: 'enabled' }
     }
