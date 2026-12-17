@@ -16,7 +16,7 @@ public class TicketLifecycleTests(ApiFixture api)
     private static async Task<long> Id(HttpClient client) =>
         (await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/me")).GetProperty("id").GetInt64();
 
-    private static async Task<JsonElement> Change(HttpClient client, JsonElement ticket, string action,
+    internal static async Task<JsonElement> Change(HttpClient client, JsonElement ticket, string action,
         string expectedStatus, string? reason = null, string? resolution = null, long? assigneeId = null)
     {
         var body = new Dictionary<string, object> { ["rowVersion"] = Version(ticket) };

@@ -69,6 +69,64 @@ public class ConversationTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Closed_ticket_preserves_two_resolutions_private_file_and_history_on_a_fresh_host()
+    {
+        using var ana = await api.Login();
+        using var bruno = await api.Login("bruno");
+        using var carlos = await api.Login("carlos");
+        using var lia = await api.Login("lia");
+        using var upload = Form(await OpeningTests.ActiveCategory(ana), Png);
+        var opened = await Created(ana, Root, upload);
+        var path = PathOf(opened);
+        var attachments = await ana.GetFromJsonAsync<JsonElement>(path + "/attachments");
+        var file = Assert.Single(attachments.GetProperty("items").EnumerateArray());
+        var download = path + "/attachments/" + file.GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.NotFound, (await bruno.GetAsync(download)).StatusCode);
+
+        var claimed = await Claim(carlos, opened);
+        using var note = await carlos.PostAsJsonAsync(path + "/comments", new { content = "Falha no cabo" });
+        Assert.Equal(HttpStatusCode.Created, note.StatusCode);
+        var high = await carlos.PatchAsJsonAsync(path + "/priority",
+            new { priority = "High", reason = "Setor sem rede", rowVersion = Version(claimed) });
+        high.EnsureSuccessStatusCode();
+        var returned = await TicketLifecycleTests.Change(carlos, await high.Content.ReadFromJsonAsync<JsonElement>(),
+            "return-to-queue", "Open", "Troca de turno");
+        var taken = await Claim(lia, returned);
+        var conversation = await lia.GetFromJsonAsync<JsonElement>(path + "/comments");
+        Assert.Equal("Falha no cabo", conversation.GetProperty("items")[0].GetProperty("content").GetString());
+        var denied = await carlos.PostAsJsonAsync(path + "/comments", new { content = "Resposta tardia" });
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        var first = await TicketLifecycleTests.Change(lia, taken, "resolve", "Resolved", resolution: "Cabo trocado");
+        var reopened = await TicketLifecycleTests.Change(ana, first, "reopen", "InProgress", "Ainda sem rede");
+        var second = await TicketLifecycleTests.Change(lia, reopened, "resolve", "Resolved", resolution: "Porta trocada");
+        var closed = await TicketLifecycleTests.Change(ana, second, "confirm", "Closed");
+
+        using var nextHost = api.WithWebHostBuilder(_ => { });
+        using var reader = nextHost.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        reader.DefaultRequestHeaders.Authorization = ana.DefaultRequestHeaders.Authorization;
+        var detail = await reader.GetFromJsonAsync<JsonElement>(path);
+        Assert.Equal(path, PathOf(detail));
+        Assert.Equal("Closed", detail.GetProperty("status").GetString());
+        Assert.Equal(Version(closed), Version(detail));
+        var history = await reader.GetFromJsonAsync<JsonElement>(path + "/history");
+        var events = history.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(new[] { "Created", "AttachmentsAdded", "Claimed", "Commented", "PriorityChanged",
+            "ReturnedToQueue", "Claimed", "Resolved", "Reopened", "Resolved", "Confirmed" },
+            events.Select(e => e.GetProperty("action").GetString()));
+        Assert.Equal(Enumerable.Range(1, events.Length), events.Select(e => e.GetProperty("sequenceNumber").GetInt32()));
+        Assert.Equal("Setor sem rede", events[4].GetProperty("reason").GetString());
+        Assert.Equal("Troca de turno", events[5].GetProperty("reason").GetString());
+        var solutions = await reader.GetFromJsonAsync<JsonElement>(path + "/solutions");
+        Assert.Equal(new[] { "Cabo trocado", "Porta trocada" }, solutions.GetProperty("items")
+            .EnumerateArray().Select(s => s.GetProperty("resolution").GetString()));
+        Assert.Equal(Png.Bytes, await reader.GetByteArrayAsync(download));
+        reader.DefaultRequestHeaders.Authorization = bruno.DefaultRequestHeaders.Authorization;
+        foreach (var resource in new[] { path, path + "/history", path + "/solutions", path + "/comments",
+                     path + "/attachments", download })
+            Assert.Equal(HttpStatusCode.NotFound, (await reader.GetAsync(resource)).StatusCode);
+    }
+
+    [Fact]
     public async Task Opening_and_comments_keep_version_and_record_one_event_per_batch()
     {
         using var ana = await api.Login();
