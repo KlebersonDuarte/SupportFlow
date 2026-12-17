@@ -8,8 +8,11 @@ using SupportFlow.Core;
 namespace SupportFlow.Api.Controllers;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record CreateCategoryRequest([Required, MaxLength(100)] string Name,
-    [MaxLength(300)] string? Description);
+public sealed class CreateCategoryRequest
+{
+    [Required, MaxLength(100)] public required string Name { get; init; }
+    [MaxLength(300)] public string? Description { get; init; }
+}
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class EditCategoryRequest : IValidatableObject

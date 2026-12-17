@@ -37,6 +37,9 @@ services.AddAuthorization();
 services.AddSwaggerGen(o =>
 {
     o.SwaggerDoc("v1", new OpenApiInfo { Title = "SupportFlow", Version = "v1" });
+    o.DescribeAllParametersInCamelCase();
+    o.SupportNonNullableReferenceTypes();
+    o.SchemaFilter<RequestSchemaFilter>();
     o.OperationFilter<SwaggerAccessFilter>();
     o.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {

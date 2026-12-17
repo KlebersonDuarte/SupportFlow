@@ -8,9 +8,11 @@ using SupportFlow.Infrastructure;
 
 namespace SupportFlow.Api.Controllers;
 
-public sealed record LoginRequest(
-    [Required, EmailAddress, MaxLength(254)] string Email,
-    [Required] string Password);
+public sealed class LoginRequest
+{
+    [Required, EmailAddress, MaxLength(254)] public required string Email { get; init; }
+    [Required] public required string Password { get; init; }
+}
 
 public sealed record Profile(long Id, string FullName, string Email, Role Role);
 

@@ -9,9 +9,13 @@ using SupportFlow.Core;
 namespace SupportFlow.Api.Controllers;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record CreateUserRequest([Required, MaxLength(150)] string FullName,
-    [Required, EmailAddress, MaxLength(254)] string Email, [Required] string Password,
-    [Required, EnumDataType(typeof(Role))] Role? Role);
+public sealed class CreateUserRequest
+{
+    [Required, MaxLength(150)] public required string FullName { get; init; }
+    [Required, EmailAddress, MaxLength(254)] public required string Email { get; init; }
+    [Required] public required string Password { get; init; }
+    [Required, EnumDataType(typeof(Role))] public required Role Role { get; init; }
+}
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class EditUserRequest : IValidatableObject
@@ -66,7 +70,7 @@ public sealed class AdminUsersController(IAdministrationStore store, CurrentAcco
     {
         var user = new User
         {
-            FullName = request.FullName.Trim(), Email = request.Email.Trim(), Role = request.Role!.Value
+            FullName = request.FullName.Trim(), Email = request.Email.Trim(), Role = request.Role
         };
         user.PasswordHash = hasher.HashPassword(user, request.Password);
         var result = await store.CreateUserAsync(account.User, user, ct);

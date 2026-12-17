@@ -5,12 +5,19 @@ using SupportFlow.Core;
 
 namespace SupportFlow.Api.Controllers;
 
-public sealed record OpenTicketRequest(
+public sealed class OpenTicketRequest
+{
     [Required(ErrorMessage = "O campo título é obrigatório.")]
-    [MaxLength(Ticket.MaxTitleLength, ErrorMessage = "O campo título aceita até 150 caracteres.")] string Title,
+    [MaxLength(Ticket.MaxTitleLength, ErrorMessage = "O campo título aceita até 150 caracteres.")]
+    public required string Title { get; init; }
+
     [Required(ErrorMessage = "O campo descrição é obrigatório.")]
-    [MaxLength(Ticket.MaxDescriptionLength, ErrorMessage = "O campo descrição aceita até 4000 caracteres.")] string Description,
-    [Range(1, int.MaxValue, ErrorMessage = "O campo categoria deve ser um identificador positivo.")] int CategoryId);
+    [MaxLength(Ticket.MaxDescriptionLength, ErrorMessage = "O campo descrição aceita até 4000 caracteres.")]
+    public required string Description { get; init; }
+
+    [Range(1, int.MaxValue, ErrorMessage = "O campo categoria deve ser um identificador positivo.")]
+    public required int CategoryId { get; init; }
+}
 
 public sealed record Person(long Id, string FullName);
 

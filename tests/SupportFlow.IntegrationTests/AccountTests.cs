@@ -66,6 +66,50 @@ public class AccountTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Swagger_matches_required_fields_queue_filters_and_encoded_ticket_versions()
+    {
+        using var client = api.Client();
+        var spec = await client.GetFromJsonAsync<JsonElement>("/swagger/v1/swagger.json");
+        var schemas = spec.GetProperty("components").GetProperty("schemas");
+        var paths = spec.GetProperty("paths");
+        var filters = paths.GetProperty("/api/v1/tickets").GetProperty("get").GetProperty("parameters");
+        Assert.Equal(new[] { "assigneeId", "categoryId", "page", "pageSize", "priority", "requesterId", "search", "status" },
+            filters.EnumerateArray().Select(p => p.GetProperty("name").GetString()).Order(StringComparer.Ordinal));
+
+        void Required(string model, params string[] names) =>
+            Assert.Equal(names.Order(StringComparer.Ordinal), schemas.GetProperty(model).GetProperty("required")
+                .EnumerateArray().Select(p => p.GetString()).Order(StringComparer.Ordinal));
+
+        Required("LoginRequest", "email", "password");
+        Required("OpenTicketRequest", "title", "description", "categoryId");
+        Required("CommentRequest", "content");
+        Required("CreateUserRequest", "fullName", "email", "password", "role");
+        Required("CreateCategoryRequest", "name");
+        Assert.Equal(4000, schemas.GetProperty("CommentRequest").GetProperty("properties")
+            .GetProperty("content").GetProperty("maxLength").GetInt32());
+        foreach (var model in new[] { "EditUserRequest", "EditCategoryRequest" })
+            Assert.Equal(1, schemas.GetProperty(model).GetProperty("minProperties").GetInt32());
+
+        using var ana = await api.Login();
+        var opened = await OpeningTests.Open(ana, await OpeningTests.ActiveCategory(ana));
+        var encoded = opened.GetProperty("rowVersion").GetString()!;
+        Assert.Equal(8, Convert.FromBase64String(encoded).Length);
+        var actions = paths.EnumerateObject().Where(p => p.Name.StartsWith("/api/v1/tickets/{protocol}/"))
+            .SelectMany(p => p.Value.EnumerateObject())
+            .Where(o => o.Name is "post" or "patch")
+            .Select(o => o.Value.GetProperty("requestBody").GetProperty("content")
+                .GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString()!.Split('/')[^1])
+            .Where(model => model != "CommentRequest").ToArray();
+        Assert.Equal(11, actions.Length);
+        foreach (var model in actions)
+        {
+            var field = schemas.GetProperty(model).GetProperty("properties").GetProperty("rowVersion");
+            Assert.Equal(encoded.Length, field.GetProperty("minLength").GetInt32());
+            Assert.Equal(encoded.Length, field.GetProperty("maxLength").GetInt32());
+        }
+    }
+
+    [Fact]
     public async Task Login_identifies_account_and_categories_include_only_active_entries()
     {
         using var client = await api.Login();

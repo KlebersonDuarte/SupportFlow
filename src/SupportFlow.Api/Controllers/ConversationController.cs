@@ -5,10 +5,12 @@ using SupportFlow.Core;
 
 namespace SupportFlow.Api.Controllers;
 
-public sealed record CommentRequest(
+public sealed class CommentRequest
+{
     [Required(ErrorMessage = "O campo comentário é obrigatório.")]
     [MaxLength(TicketComment.MaxLength, ErrorMessage = "O campo comentário aceita até 4000 caracteres.")]
-    string Content);
+    public required string Content { get; init; }
+}
 
 public sealed record AttachmentItem(long Id, long? CommentId, string OriginalFileName, string ContentType,
     long SizeBytes, Person UploadedBy, DateTime CreatedAt)
