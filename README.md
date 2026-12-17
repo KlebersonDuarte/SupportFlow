@@ -1,12 +1,14 @@
 # SupportFlow
 
-API local para chamados internos de TI. A equipe distribui os atendimentos e registra as soluções. O solicitante acompanha cada protocolo, confirma a solução ou reabre o chamado. O histórico preserva todas as tentativas.
+SupportFlow is a local help desk API for internal IT teams. Requesters track tickets by reference number, confirm a resolution, or reopen a ticket. Technicians manage the queue and record each resolution attempt. Administrators manage accounts and categories and assign or transfer work.
 
-## Iniciar no Windows
+The API exposes 35 operations through Swagger. It uses C# on .NET 10, EF Core, SQL Server 2022, and JWT bearer authentication. API error messages are in Portuguese.
 
-Use PowerShell, SDK .NET 10 e Docker Desktop com contêineres Linux. O Compose usa a edição Developer do SQL Server 2022 para desenvolvimento local. A inicialização define `ACCEPT_EULA=Y`. Reserve as portas locais 14339 e 7243.
+## Run locally on Windows
 
-Na pasta do repositório, execute
+Install PowerShell, the .NET 10 SDK, and Docker Desktop with Linux containers enabled. Keep local ports 14339 and 7243 available. Docker Compose starts SQL Server 2022 Developer Edition with `ACCEPT_EULA=Y` for local development.
+
+To run the API directly on Windows, open PowerShell in the repository root and run
 
 ```powershell
 dotnet restore
@@ -14,185 +16,191 @@ dotnet build
 .\Start-Local.ps1
 ```
 
-Abra o [Swagger local](https://localhost:7243/swagger/index.html). Se o navegador alertar sobre o certificado, verifique a confiança com `dotnet dev-certs https --check --trust`. Para confiar no certificado de desenvolvimento deste computador, use `dotnet dev-certs https --trust` e confirme a solicitação do Windows se desejar.
+Open [Swagger UI](https://localhost:7243/swagger/index.html). If the browser warns about the HTTPS certificate, check its trust status with `dotnet dev-certs https --check --trust`. To trust the local development certificate, run `dotnet dev-certs https --trust` and confirm the Windows prompt.
 
-O script gera o arquivo local `.env` somente se ele ainda não existir. A chave JWT, a senha do banco e a senha das contas de demonstração ficam nesse arquivo ignorado pelo Git. Mantenha-o privado e preserve-o enquanto usar o volume. Alterar o arquivo depois da primeira carga não troca senhas já gravadas no SQL Server.
+The script creates `.env` on first use. It contains the JWT signing key, the database password, and the shared demo password. Git ignores this file. Keep it private and retain it for as long as you use the database volume. Editing the file after initialization does not change passwords already stored in SQL Server.
 
-A API executa localmente com o perfil Development. O SQL Server escuta em `127.0.0.1:14339` e tem volume persistente. Quando o banco fica saudável, a API aplica as migrations e prepara os dados de demonstração. O ambiente usa uma conta administrativa do SQL Server e senhas compartilhadas de demonstração. Use-o apenas em desenvolvimento local.
+The API runs in `Development`. SQL Server listens on `127.0.0.1:14339` and stores data in a persistent volume. When the database is ready, the API applies migrations and loads the demo data. This setup uses a SQL Server administrator account and shared demo credentials. Use it only for local development.
 
-Para parar, pressione Ctrl+C no terminal da API e execute `docker compose stop sql`. Para iniciar novamente com os mesmos dados, repita `.\Start-Local.ps1`. A opção `-DatabaseOnly` inicia apenas o banco. A opção `-NoBuild` reutiliza a compilação existente.
+Press Ctrl+C in the API terminal to stop the server. Run `docker compose stop sql` to stop the database. To resume with the same data, run `.\Start-Local.ps1` again. Use `-DatabaseOnly` to start just the database or `-NoBuild` to reuse an existing native build.
 
-### Executar a API em Linux pelo Docker
+### Run the API in a Linux container
 
-Como alternativa ao processo .NET no Windows, use PowerShell 7.2 ou superior, Git, Docker Desktop em modo Linux e os pacotes locais do projeto.
+This option requires PowerShell 7.2 or later, Git, Docker Desktop in Linux container mode, and the project's restored packages. It also works when Windows blocks locally built project DLLs.
 
 ```powershell
 dotnet restore
 .\Start-Local.ps1 -Docker
 ```
 
-O contêiner compila a API em Release a partir dos fontes e atende no mesmo [Swagger local](https://localhost:7243/swagger/index.html). A porta é publicada apenas em 127.0.0.1. Use um único modo por vez. O modo Docker usa o SQL e a pasta de anexos padrão da demonstração. O contêiner gera um certificado HTTPS de desenvolvimento próprio, que pode provocar um aviso de confiança no navegador. A opção `-NoBuild` se aplica somente à execução nativa. Ao terminar, pressione Ctrl+C para encerrar o contêiner da API e execute `docker compose stop sql` se quiser parar o banco.
+The container builds the API from source in Release mode and serves [Swagger UI](https://localhost:7243/swagger/index.html) on the same port, bound to `127.0.0.1`. Run only one API instance at a time. Both modes use the same demo database and default attachment directory.
 
-## Validar pelo Swagger
+The container generates its own development HTTPS certificate, which may trigger a browser trust warning. The `-NoBuild` option applies only to the native build. Press Ctrl+C to stop the API container. Run `docker compose stop sql` if you also want to stop the database.
 
-Todas as rotas ficam sob `/api/v1`. Os cinco logins de demonstração usam o valor de `Seed__Password` do arquivo local `.env`. Copie o valor completo depois do primeiro sinal de igual, incluindo um eventual sinal de igual no fim.
+## Walk through the API in Swagger
 
-| Conta | Perfil | Acesso nesta entrega |
+All paths below use the `/api/v1` prefix. The five demo accounts share the `Seed__Password` value from the local `.env` file. Copy everything after the first equals sign, including any trailing equals sign.
+
+| Account | Role | What to try |
 | --- | --- | --- |
-| ana@example.com | Solicitante | Abrir, consultar, cancelar, reabrir e confirmar a solução dos próprios chamados |
-| bruno@example.com | Solicitante | Testar isolamento entre usuários |
-| carlos@example.com | Técnico | Assumir, classificar, devolver e resolver chamados sob sua responsabilidade |
-| lia@example.com | Técnica | Receber transferências e testar as mesmas ações de Carlos |
-| marina@example.com | Administradora | Gerenciar contas e categorias, atribuir, transferir e encerrar chamados resolvidos de solicitantes inativos |
+| ana@example.com | Requester | Open, view, cancel, and reopen her tickets or confirm a resolution |
+| bruno@example.com | Requester | Verify that another requester cannot access Ana's tickets |
+| carlos@example.com | Technician | Claim, classify, return, and resolve assigned tickets |
+| lia@example.com | Technician | Receive transfers and perform the same actions as Carlos |
+| marina@example.com | Admin | Manage users and categories, assign or transfer tickets, and close resolved tickets for inactive requesters |
 
-1. Em `POST /auth/login`, use o e-mail de Ana e a senha local. Copie apenas o valor de `accessToken`. Em **Authorize**, cole o token sem o prefixo Bearer. O JWT dura 15 minutos.
-2. Execute `GET /auth/me` e confira a identidade. Execute `GET /categories` e escolha um ID ativo.
-3. Em `POST /tickets`, envie o exemplo abaixo substituindo o ID pelo valor escolhido. Espere 201 com o endereço em Location, protocolo, estado Open, prioridade Normal e responsável nulo.
-4. Em `GET /tickets/{protocol}`, informe o protocolo exatamente como recebido. Em `GET /tickets/{protocol}/history`, espere o evento Created na sequência 1. O padrão é page=1 e pageSize=20, com até 100 itens por página.
-5. Troque o token pelo de Bruno. As duas consultas ao protocolo de Ana devem retornar 404. Com Carlos ou Marina, as leituras devem funcionar e a abertura deve retornar 403.
-6. Reinicie o ambiente sem apagar o volume e consulte o mesmo protocolo com Ana.
+### Open and inspect a ticket
+
+1. Use Ana's email and the local demo password in `POST /auth/login`. In **Authorize**, paste the `accessToken` value without the `Bearer` prefix. The JWT expires after 15 minutes.
+2. Check the current identity with `GET /auth/me`. Pick an active category ID from `GET /categories`.
+3. Send the example below to `POST /tickets` with your chosen category ID. Expect 201, a `Location` header, a unique `protocol`, status `Open`, priority `Normal`, and a null assignee.
+4. Pass the exact `protocol` value to `GET /tickets/{protocol}`. Check `GET /tickets/{protocol}/history` for a `Created` event with sequence number 1. Pages start at `page=1` and default to `pageSize=20`, with a maximum of 100 items.
+5. Replace Ana's token with Bruno's. Both requests for Ana's ticket should return 404. Carlos and Marina can read the ticket, but attempts to open a ticket with either account return 403.
+6. Restart the API without removing the database volume. Sign in as Ana and retrieve the same ticket.
 
 ```json
 {
-  "title": "Rede indisponível",
-  "description": "O computador da recepção está sem conexão.",
+  "title": "Network unavailable",
+  "description": "The reception computer has lost its connection.",
   "categoryId": 3
 }
 ```
 
-Título e descrição aceitam até 150 e 4.000 caracteres. Campos inválidos retornam 400. Categoria inexistente ou desativada retorna 422. O servidor identifica a autoria, define o protocolo e grava o histórico de abertura na mesma transação. Os erros usam Problem Details em português.
+The title and description limits are 150 and 4,000 characters respectively. Invalid fields return 400. An unknown or inactive category returns 422. The server identifies the requester, assigns the ticket number, and saves the opening event in one transaction. Errors use the Problem Details format.
 
-### Consultar a fila
+### Browse the queue
 
-Use `GET /tickets`. O solicitante vê apenas seus chamados. Para técnicos e administradores, a consulta padrão traz `Open` e `InProgress`. A fila mostra primeiro a prioridade `High`, depois `Normal`. Em cada grupo, os mais antigos aparecem primeiro, com desempate pelo protocolo.
+Use `GET /tickets`. Requesters see only their own tickets. Technicians and administrators see `Open` and `InProgress` tickets by default. The queue lists `High` priority before `Normal`, then sorts each group by oldest ticket first, using the ticket number to break ties.
 
-Combine `status`, `priority`, `categoryId`, `assigneeId`, `requesterId` e `search` (parte do título ou protocolo completo). A paginação começa em `page=1` e usa `pageSize=20` por padrão, até 100. O total considera apenas os chamados visíveis com os filtros escolhidos.
+Combine `status`, `priority`, `categoryId`, `assigneeId`, `requesterId`, and `search`. Search accepts part of a title or a complete ticket number. Pagination defaults to `page=1` and `pageSize=20`, up to 100 items. The total counts only matching tickets visible to the current user.
 
-### Distribuir um chamado pelo Swagger
+### Assign and transfer a ticket
 
-Entre com Carlos e Lia separadamente e anote o `id` de cada um em `GET /auth/me`. Para mudar de conta, substitua o token em **Authorize**. Escolha um chamado aberto de Ana e copie a `rowVersion` da fila ou do detalhe. Em cada ação abaixo, envie essa versão em Base64 no JSON e guarde a nova versão devolvida em cada resposta 200.
+Sign in separately as Carlos and Lia and record each account's `id` from `GET /auth/me`. Switch accounts by replacing the token in **Authorize**. Choose one of Ana's open tickets and copy the Base64 `rowVersion` from the queue or ticket details. Include it in each JSON request below. After every 200 response, use the returned version for the next action.
 
-Use o prefixo `/tickets/{protocol}` antes de cada rota da tabela. Substitua `{protocol}` pelo protocolo escolhido.
+Prefix each path in the table with `/tickets/{protocol}` and replace `{protocol}` with the selected ticket number.
 
-| Conta | Operação | Campos além de `rowVersion` | Resultado |
+| Account | Operation | Fields in addition to `rowVersion` | Expected result |
 | --- | --- | --- | --- |
-| Carlos | `POST /claim` | Nenhum | `InProgress` com Carlos |
-| Carlos | `PATCH /category` | `categoryId` de outra categoria ativa | Categoria atualizada |
-| Carlos | `PATCH /priority` | `priority` igual a `High` e `reason` | Prioridade alta |
-| Marina | `POST /transfer` | `assigneeId` de Lia e `reason` | `InProgress` com Lia |
-| Carlos | `POST /return-to-queue` | `reason` | 403, sem mudança de versão |
-| Lia | `POST /return-to-queue` | `reason` | `Open` sem responsável |
-| Marina | `POST /assign` | `assigneeId` de Carlos | `InProgress` com Carlos |
+| Carlos | `POST /claim` | None | `InProgress` with Carlos |
+| Carlos | `PATCH /category` | `categoryId` of a different active category | Updated category |
+| Carlos | `PATCH /priority` | `priority` set to `High` and a `reason` | High priority |
+| Marina | `POST /transfer` | Lia's `assigneeId` and a `reason` | `InProgress` with Lia |
+| Carlos | `POST /return-to-queue` | `reason` | 403, unchanged version |
+| Lia | `POST /return-to-queue` | `reason` | `Open` with no assignee |
+| Marina | `POST /assign` | Carlos's `assigneeId` | `InProgress` with Carlos |
 
-Em `GET /tickets/{protocol}/history`, confira sete eventos contando a abertura. A tentativa recusada de Carlos não cria evento. Uma versão antiga retorna 409. Consulte o chamado novamente e reveja a mudança antes de reenviar. Repetir a categoria ou prioridade atual também retorna 409. Um motivo obrigatório em branco ou com mais de 1.000 caracteres retorna 400. Destino ou categoria inválidos retornam 422.
+Check `GET /tickets/{protocol}/history` for seven events, including the opening. Carlos's rejected attempt creates no event. A stale version returns 409. Retrieve the latest ticket and review the change before retrying. Repeating the current category or priority also returns 409. A blank required reason or a reason longer than 1,000 characters returns 400. An invalid assignee or category returns 422.
 
-### Resolver, reabrir e confirmar
+### Resolve, reopen, and confirm a ticket
 
-Continue com o chamado atribuído a Carlos. Use o mesmo prefixo `/tickets/{protocol}` e a última `rowVersion` em cada POST. Para recuperar a versão atual, consulte `GET /tickets/{protocol}`. O Swagger usa o token da última conta autorizada.
+Continue with the ticket assigned to Carlos. Use the same `/tickets/{protocol}` prefix and include the latest `rowVersion` in each POST. Retrieve the current version with `GET /tickets/{protocol}`. Swagger uses the most recently authorized account.
 
-| Conta | Operação | Campos além de `rowVersion` | Resultado |
+| Account | Operation | Fields in addition to `rowVersion` | Expected result |
 | --- | --- | --- | --- |
-| Carlos | `POST /resolve` | `resolution` com “Cabo substituído” | `Resolved`, sem responsável |
-| Ana | `POST /reopen` | `reason` com “A conexão voltou a cair” | `InProgress` com Carlos |
-| Carlos | `POST /resolve` | `resolution` com “Porta do switch substituída” | `Resolved` |
-| Ana | `GET /solutions?page=1&pageSize=20` | Sem corpo | As duas soluções em ordem de registro |
-| Ana | `POST /confirm` | Nenhum | `Closed`, com `closedAt` preenchido no detalhe |
+| Carlos | `POST /resolve` | `resolution` set to “Replaced the cable” | `Resolved` with no assignee |
+| Ana | `POST /reopen` | `reason` set to “The connection dropped again” | `InProgress` with Carlos |
+| Carlos | `POST /resolve` | `resolution` set to “Replaced the switch port” | `Resolved` |
+| Ana | `GET /solutions?page=1&pageSize=20` | No body | Both resolution attempts in chronological order |
+| Ana | `POST /confirm` | None | `Closed` with `closedAt` populated in the ticket details |
 
-Exemplo de uma resolução. Substitua a versão pela recebida do servidor.
+Replace the sample version below with the value returned by the server.
 
 ```json
 {
-  "resolution": "Cabo substituído",
+  "resolution": "Replaced the cable",
   "rowVersion": "AAAAAAAAB9E="
 }
 ```
 
-A solução exige texto com conteúdo de até 4.000 caracteres. Cada tentativa tem o número de sequência, autor e data do respectivo evento. A consulta permite de 1 a 100 itens por página. Outro solicitante recebe 404. A reabertura considera apenas o autor da última solução. Se ele estiver inativo, o chamado volta a `Open` sem responsável.
+A resolution requires nonblank text up to 4,000 characters. Each attempt includes its event sequence number, author, and timestamp. The list accepts 1 to 100 items per page. Other requesters receive 404. Reopening returns the ticket to the technician who recorded the latest resolution. If that technician is inactive, the ticket returns to `Open` with no assignee.
 
-### Cancelar ou encerrar administrativamente
+### Cancel a ticket or close it as an administrator
 
-- Com Ana, abra outro chamado e envie `POST /tickets/{protocol}/cancel` com `rowVersion` e `reason` antes da assunção. Confira `Cancelled` e `closedAt` nulo. Se Carlos tentar assumir com a versão atual, receberá 409.
-- Com Marina, `POST /tickets/{protocol}/administrative-close` exige `rowVersion`, `reason`, estado `Resolved` e solicitante inativo. Com Ana ativa, a resposta é 409. A suíte de integração simula a desativação apenas no SQL Server descartável e verifica o encerramento com o autor e o motivo registrados.
+- As Ana, open another ticket and send `POST /tickets/{protocol}/cancel` with `rowVersion` and `reason` before anyone claims it. Expect `Cancelled` and a null `closedAt`. If Carlos tries to claim it using the latest version, he receives 409.
+- As Marina, use `POST /tickets/{protocol}/administrative-close` with `rowVersion` and `reason`. The ticket must be `Resolved` and its requester must be inactive. If Ana is still active, the response is 409. The integration suite uses a disposable SQL Server database to verify deactivation and the recorded author and reason for closure.
 
-Os motivos exigem conteúdo de até 1.000 caracteres. Não há fechamento automático. Os chamados em `Closed` e `Cancelled` continuam disponíveis para consulta. Use o filtro `status` para encontrá-los na fila da equipe.
+Reasons must contain nonblank text up to 1,000 characters. Tickets never close automatically. You can still read `Closed` and `Cancelled` tickets. Use the `status` filter to find them in the team queue.
 
-### Conversar e enviar arquivos
+### Add comments and attachments
 
-Em `POST /tickets` e `POST /tickets/{protocol}/comments`, selecione o formato do corpo em **Try it out**. Para texto sem anexos, mantenha `application/json`. Para anexar, use `multipart/form-data` e repita o campo `files` para cada arquivo.
+For `POST /tickets` and `POST /tickets/{protocol}/comments`, choose the request body format under **Try it out**. Use `application/json` for text alone. To attach files, use `multipart/form-data` and repeat the `files` field for each file.
 
-1. Com Ana, abra um chamado usando `title`, `description`, `categoryId` e um PDF. Confira o protocolo, a versão e os eventos `Created` e `AttachmentsAdded`.
-2. Com Carlos, assuma o chamado. Guarde a versão devolvida, envie um comentário em `content` com um PNG e confira a resposta 201. O comentário não exige nem modifica a `rowVersion`. Ele registra `Commented` e, quando há anexos, um único `AttachmentsAdded` por lote.
-3. Com Ana, consulte `GET /tickets/{protocol}/comments` e `GET /tickets/{protocol}/attachments`. Use `page` e `pageSize` para paginar. O PDF da abertura tem `commentId` nulo. O PNG aponta para o comentário de Carlos.
-4. Em `GET /tickets/{protocol}/attachments/{id}`, informe o protocolo e o ID do arquivo para baixar. Com Bruno, o mesmo pedido deve retornar 404. Usar o ID em outro protocolo também retorna 404.
-5. Reinicie a API preservando o volume SQL e a pasta privada. Repita o download com Ana e confira os arquivos.
+1. As Ana, open a ticket with `title`, `description`, `categoryId`, and a PDF. Check the ticket number, version, and the `Created` and `AttachmentsAdded` events.
+2. As Carlos, claim the ticket and save the returned version. Submit a comment with text in `content` and attach a PNG. Expect 201. Comments leave `rowVersion` unchanged and require no version in the request. Each comment records `Commented` and, if it includes files, one `AttachmentsAdded` event for the batch.
+3. As Ana, call `GET /tickets/{protocol}/comments` and `GET /tickets/{protocol}/attachments`. Use `page` and `pageSize` to navigate the results. The initial PDF has a null `commentId`. The PNG references Carlos's comment.
+4. Download a file with `GET /tickets/{protocol}/attachments/{id}` using the ticket number and attachment ID. The same request as Bruno returns 404. Using that attachment ID with a different ticket number also returns 404.
+5. Restart the API with the same SQL volume and private attachment directory. Download both files again as Ana and verify their contents.
 
-Exemplo de comentário sem arquivos
+To post a comment without files, send a JSON body such as
 
 ```json
-{ "content": "A rede voltou a funcionar no segundo andar." }
+{ "content": "The network is back up on the second floor." }
 ```
 
-O texto é obrigatório e aceita até 4.000 caracteres. O solicitante comenta nos próprios chamados em `Open` ou `InProgress`. Somente o técnico responsável pode responder em `InProgress`. Administradores podem consultar a conversa. Em `Resolved`, `Closed` ou `Cancelled`, a conversa fica disponível para leitura pelo solicitante e pela equipe.
+Comments require text up to 4,000 characters. Requesters can comment on their own `Open` or `InProgress` tickets. Only the assigned technician can reply, and only while the ticket is `InProgress`. Administrators can read the conversation. In `Resolved`, `Closed`, or `Cancelled`, the conversation is read-only for the requester and the support team.
 
-| Condição | Resultado |
+| Condition | Result |
 | --- | --- |
-| Até três PNG, JPEG ou PDF de até 5.000.000 bytes cada | Envio aceito se todos forem válidos |
-| Texto inválido, formulário sem arquivos ou mais de três arquivos | 400 |
-| Arquivo acima do limite | 413 |
-| Formato de requisição incompatível | 415 |
-| Arquivo vazio ou divergência entre extensão, tipo e estrutura do conteúdo | 422 |
+| Up to three PNG, JPEG, or PDF files, each at most 5,000,000 bytes | Accepted if all files pass validation |
+| Invalid text, a multipart form without files, or more than three files | 400 |
+| File exceeds the size limit | 413 |
+| Unsupported request format | 415 |
+| Empty file or mismatch between the extension, media type, and file structure | 422 |
 
-O servidor confere assinaturas e elementos da estrutura dos formatos. Essa verificação não substitui uma análise antimalware. Se um arquivo falhar, a API recusa todo o envio.
+The server checks file signatures and structural elements. These checks do not scan files for malware. If any file fails validation, the API rejects the entire submission.
 
-### Persistência local dos anexos
+### Store attachments locally
 
-A pasta privada `src/SupportFlow.Api/.supportflow-files/` fica fora do diretório público e é ignorada pelo Git. Para escolher outra pasta privada, configure `Attachments__Directory` com um caminho absoluto dedicado ao banco local. Mantenha os arquivos e o banco juntos nos backups. O SQL Server guarda os metadados, incluindo a chave interna e o SHA-256.
+The private directory `src/SupportFlow.Api/.supportflow-files/` sits outside the web root and Git ignores it. To choose a different directory, set `Attachments__Directory` to an absolute path dedicated to the local database. Back up the files and database together. SQL Server stores metadata, including the internal storage key and SHA-256 hash.
 
-A API só permite download de registros confirmados. Durante um envio, cada arquivo tem um marcador `.pending`. Na inicialização, a API verifica os marcadores de envios interrompidos, mantém arquivos referenciados no banco, remove resíduos sem referência e ignora envios ainda em andamento.
+Only committed attachments are available for download. Each upload creates a `.pending` marker per file. On startup, the API checks for interrupted uploads, keeps files referenced by the database, removes unreferenced remnants, and skips active uploads.
 
-### Administrar contas e categorias
+### Manage users and categories
 
-Entre como Marina. Use `GET /admin/users` e `GET /admin/categories` para consultar todos os registros, inclusive os inativos. As páginas começam em 1 e trazem 20 itens por padrão, com limite de 100. As onze operações administrativas exigem o perfil `Admin`.
+Sign in as Marina. Use `GET /admin/users` and `GET /admin/categories` to list active and inactive records. Pages start at 1, default to 20 items, and allow up to 100. All 11 administrative operations require the `Admin` role.
 
-1. Em `POST /admin/categories`, envie `{"name":"Impressoras","description":"Impressão local"}`. Guarde o ID da resposta 201.
-2. Em `POST /admin/users`, informe `fullName`, `email`, `password` e `role`. Use um e-mail de teste novo, uma senha exclusiva e o perfil `Technician`. Consulte `GET /admin/users/{id}` e confira o cadastro ativo. E-mail ou categoria em duplicidade retorna 409.
-3. Faça login com o técnico e guarde o token. Com Ana, abra um chamado na categoria criada. Com Marina, use `POST /tickets/{protocol}/assign` com o ID do técnico e a `rowVersion` do chamado.
-4. Tente `POST /admin/users/{id}/deactivate` para o técnico. Espere 409 com `TECHNICIAN_BUSY`. Transfira o chamado para Lia, informando o motivo e a versão atual. Agora a desativação deve retornar 204. O token antigo recebe 401 em `GET /auth/me`, inclusive depois de `POST /admin/users/{id}/activate`. A última conta administrativa ativa é protegida por 409 com `LAST_ACTIVE_ADMIN`.
-5. Use `PATCH /admin/categories/{id}` para renomear a categoria. Omitir a descrição mantém o texto e enviar `{"description":null}` limpa o campo. Execute `POST /admin/categories/{id}/deactivate`. A categoria sai de `GET /categories`, novas seleções retornam 422 e o histórico preserva o nome original do evento. Use `POST /admin/categories/{id}/activate` para disponibilizá-la novamente.
-6. Repita uma ativação ou desativação. O resultado continua 204 e a API preserva os dados e as sessões existentes.
+1. Send `{"name":"Printers","description":"Local printing"}` to `POST /admin/categories`. Save the ID from the 201 response.
+2. In `POST /admin/users`, provide `fullName`, `email`, `password`, and `role`. Use a new test email, a unique password, and the `Technician` role. Verify the active account with `GET /admin/users/{id}`. A duplicate email or category name returns 409.
+3. Sign in as the new technician and save the token. As Ana, open a ticket in the new category. As Marina, call `POST /tickets/{protocol}/assign` with the technician's `assigneeId` and the ticket's `rowVersion`.
+4. Try `POST /admin/users/{id}/deactivate` for the technician. Expect 409 with `TECHNICIAN_BUSY`. Transfer the ticket to Lia with a reason and the current version. Deactivation should now return 204. The old token receives 401 from `GET /auth/me` even after `POST /admin/users/{id}/activate`. Attempting to deactivate the last active administrator returns 409 with `LAST_ACTIVE_ADMIN`.
+5. Rename the category with `PATCH /admin/categories/{id}`. Omitting the description preserves it. Sending `{"description":null}` clears it. Call `POST /admin/categories/{id}/deactivate`. The category disappears from `GET /categories`, selecting it returns 422, and earlier events retain the original name. Restore it with `POST /admin/categories/{id}/activate`.
+6. Repeat an activation or deactivation. The API returns 204 again and leaves data and sessions unchanged.
 
-`PATCH /admin/users/{id}` aceita somente `fullName` e `email`. Mudar o e-mail encerra as sessões dessa conta. Mudar apenas o nome mantém o acesso. Os perfis de criação são `Requester`, `Technician` e `Admin`. A primeira carga de usuários acontece apenas com a tabela vazia. Se alterar um e-mail de demonstração, use o novo endereço nos próximos logins, inclusive após reiniciar a API.
+`PATCH /admin/users/{id}` accepts only `fullName` and `email`. Changing the email ends all sessions for that account. Changing only the name keeps sessions active. The available roles at creation are `Requester`, `Technician`, and `Admin`. The API seeds demo accounts only when the users table is empty. If you change a demo email, use the new address for future logins, including after an API restart.
 
-### Encerrar todas as sessões
+### Sign out of all sessions
 
-Entre duas vezes na mesma conta e guarde os dois tokens. Use um deles em `POST /auth/logout` sem corpo e confira o retorno 204. Em `GET /auth/me`, ambos passam a receber 401. Outras contas continuam conectadas. O botão de saída do Swagger apenas limpa o token do navegador.
+Sign in twice with the same account and save both tokens. Send `POST /auth/logout` with one token and no request body. Expect 204. Both tokens should now receive 401 from `GET /auth/me`. Other accounts remain signed in. The Swagger UI logout button only clears the browser's token.
 
-## Testar e manter
+## Run tests and maintain the project
 
 ```powershell
 dotnet build
 dotnet test --no-build
 ```
 
-A suíte de integração cria um SQL Server descartável via Testcontainers. Ela usa dados próprios e não depende do volume de demonstração. Na primeira execução, o Docker baixa as imagens necessárias. Para trabalhar com migrations, restaure a ferramenta local com `dotnet tool restore`.
+The integration suite uses Testcontainers to start disposable SQL Server instances with separate test data. The demo volume stays intact. Docker downloads any missing images on first use. To work with EF Core migrations, restore the local tool with `dotnet tool restore`.
 
-### Testes em contêineres Linux
+### Run tests in Linux containers
 
-Para validar a partir dos fontes sem carregar DLLs do projeto no Windows, execute os comandos abaixo na pasta do repositório com PowerShell 7.2 ou superior e Docker Desktop em modo Linux.
+To test from source without loading project DLLs on Windows, use PowerShell 7.2 or later and Docker Desktop in Linux container mode. From the repository root, run
 
 ```powershell
 dotnet restore
 .\Test-Docker.ps1
 ```
 
-O script copia os fontes e os pacotes restaurados para uma pasta temporária. O SDK .NET 10 em Linux compila em Release e roda os mesmos testes contra um SQL Server 2022 descartável em uma rede interna, sem portas publicadas. A API de demonstração não precisa estar ligada. Os arquivos privados, o .env, os binários do Windows e o socket do Docker ficam fora dos contêineres. O script remove o ambiente de teste ao terminar.
+The script copies source files and restored packages into a temporary directory. The .NET 10 SDK builds in Release mode on Linux and runs the same suite against a disposable SQL Server 2022 instance on an internal network with no published ports. The demo API can stay offline. Private attachments, `.env`, Windows binaries, and the Docker socket stay outside the containers. The script removes the test environment when it finishes.
 
-Se mudar dependências, repita `dotnet restore` antes do teste. O primeiro uso pode exigir o download das imagens. O resultado em Linux verifica a aplicação nesse ambiente e não altera a política de execução de DLLs no Windows.
+Run `dotnet restore` again after changing dependencies. Docker may need to download images on first use. These results apply to Linux. Running the suite in containers leaves Windows DLL execution policies unchanged.
 
-| Projeto | Responsabilidade |
+## Project structure
+
+| Project | Responsibility |
 | --- | --- |
-| SupportFlow.Api | Controllers, JWT, erros, Swagger e inicialização local |
-| SupportFlow.Core | Contas, categorias, protocolo, fila, distribuição, classificação, ciclo do chamado e contratos de persistência |
-| SupportFlow.Infrastructure | EF Core, migrations, gravação transacional e leituras autorizadas |
-| SupportFlow.UnitTests | Domínio e protocolo |
-| SupportFlow.IntegrationTests | Contratos HTTP, autenticação e SQL Server real |
+| SupportFlow.Api | Controllers, JWT authentication, errors, Swagger, and local startup |
+| SupportFlow.Core | Accounts, categories, ticket numbers, queue, assignment, classification, ticket lifecycle, and persistence contracts |
+| SupportFlow.Infrastructure | EF Core, migrations, transactional writes, and access-controlled queries |
+| SupportFlow.UnitTests | Domain rules and ticket number formatting |
+| SupportFlow.IntegrationTests | HTTP contracts, authentication, and database behavior with SQL Server |
