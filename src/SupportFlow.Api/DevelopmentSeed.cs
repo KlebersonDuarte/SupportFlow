@@ -22,12 +22,14 @@ internal static class DevelopmentSeed
             ("Lia Costa", "lia@example.com", Role.Technician),
             ("Marina Reis", "marina@example.com", Role.Admin)
         ];
-        foreach (var (name, email, role) in accounts)
+        if (!await db.Users.AnyAsync())
         {
-            if (await db.Users.AnyAsync(u => u.Email == email)) continue;
-            var user = new User { Email = email, FullName = name, Role = role };
-            user.PasswordHash = hasher.HashPassword(user, password);
-            db.Users.Add(user);
+            foreach (var (name, email, role) in accounts)
+            {
+                var user = new User { Email = email, FullName = name, Role = role };
+                user.PasswordHash = hasher.HashPassword(user, password);
+                db.Users.Add(user);
+            }
         }
 
         if (!await db.Categories.AnyAsync())

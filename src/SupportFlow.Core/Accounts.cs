@@ -5,8 +5,8 @@ public enum Role : byte { Requester = 1, Technician, Admin }
 public sealed class User
 {
     public long Id { get; init; }
-    public required string FullName { get; init; }
-    public required string Email { get; init; }
+    public required string FullName { get; set; }
+    public required string Email { get; set; }
     public string PasswordHash { get; set; } = "";
     public Role Role { get; init; }
     public bool IsActive { get; set; } = true;
@@ -19,7 +19,8 @@ public sealed class User
 public sealed class Category
 {
     public int Id { get; init; }
-    public required string Name { get; init; }
+    public required string Name { get; set; }
+    public string? Description { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

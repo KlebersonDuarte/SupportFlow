@@ -25,6 +25,7 @@ public sealed class SupportFlowDb(DbContextOptions<SupportFlowDb> options) : DbC
 
         var categories = model.Entity<Category>();
         categories.Property(c => c.Name).HasMaxLength(100);
+        categories.Property(c => c.Description).HasMaxLength(300);
         categories.HasIndex(c => c.Name).IsUnique();
 
         model.HasSequence<long>("TicketProtocols");
