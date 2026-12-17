@@ -1,0 +1,12 @@
+**
+!global.json
+!Directory.Build.props
+!src/
+!src/SupportFlow.Api/
+!src/SupportFlow.Infrastructure/
+!src/SupportFlow.Core/
+!src/SupportFlow.*/**/*.cs
+!src/SupportFlow.*/*.csproj
+**/obj/
+**/bin/
+**/.supportflow-files/

@@ -7,7 +7,16 @@ using SupportFlow.Api;
 using SupportFlow.Core;
 using SupportFlow.Infrastructure;
 
-var builder = WebApplication.CreateBuilder(args);
+var bootstrap = args is ["--bootstrap-demo"];
+var builder = WebApplication.CreateBuilder(bootstrap ? [] : args);
+if (bootstrap)
+{
+    if (!builder.Environment.IsProduction())
+        throw new InvalidOperationException("A preparação da demonstração exige o ambiente Production.");
+    await DemoBootstrap.RunAsync(builder.Configuration);
+    return;
+}
+
 var services = builder.Services;
 
 services.AddControllers()
@@ -62,6 +71,15 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+else
+{
+    // Fail before serving requests if the signing key or persistent directory is missing.
+    _ = app.Services.GetRequiredService<JwtTokens>();
+    var directory = app.Configuration["Attachments:Directory"];
+    if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory))
+        throw new InvalidOperationException("Configure Attachments__Directory com um caminho absoluto.");
+    Directory.CreateDirectory(directory);
+}
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
@@ -71,7 +89,9 @@ await using (var scope = app.Services.CreateAsyncScope())
 
 app.UseExceptionHandler(handler => handler.Run(context =>
     ApiErrors.WriteAsync(context, 500, "INTERNAL_ERROR", "Falha inesperada ao processar a requisição.")));
-app.UseHttpsRedirection();
+// Container Apps terminates TLS and blocks insecure ingress before traffic reaches Kestrel.
+if (!app.Configuration.GetValue<bool>("Hosting:HttpsAtIngress"))
+    app.UseHttpsRedirection();
 app.UseStatusCodePages(status => status.HttpContext.Response.StatusCode switch
 {
     415 => ApiErrors.WriteAsync(status.HttpContext, 415, "UNSUPPORTED_MEDIA_TYPE", "Tipo de conteúdo não aceito."),
