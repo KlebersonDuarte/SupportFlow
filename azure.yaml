@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/azure-dev-cli_1.41.0/schemas/v1.0/azure.yaml.json
+name: supportflow
+infra:
+  provider: bicep
+  path: infra
+  module: main
+hooks:
+  preprovision:
+    shell: pwsh
+    run: ./infra/Check-Inputs.ps1
+    continueOnError: false
+    interactive: false

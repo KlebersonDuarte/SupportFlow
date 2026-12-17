@@ -13,3 +13,6 @@ TestResults/
 *.key
 *.trx
 **/.supportflow-files/
+.azure/
+infra/*.local.json
+infra/*.local.bicepparam
