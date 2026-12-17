@@ -15,8 +15,9 @@ namespace SupportFlow.IntegrationTests;
 [CollectionDefinition("api")]
 public sealed class ApiCollection : ICollectionFixture<ApiFixture>;
 
-public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
+public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
 {
+    protected virtual string DatabaseName => "SupportFlowTests";
     private readonly MsSqlContainer? sql;
     private readonly string? composePassword = Environment.GetEnvironmentVariable("SUPPORTFLOW_TEST_SQL_PASSWORD");
 
@@ -39,7 +40,7 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
             {
                 DataSource = "test-sql", UserID = "sa", Password = composePassword!, TrustServerCertificate = true
             };
-        connection.InitialCatalog = "SupportFlowTests";
+        connection.InitialCatalog = DatabaseName;
         builder.UseEnvironment("Development");
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
