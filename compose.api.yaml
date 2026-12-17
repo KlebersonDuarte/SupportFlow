@@ -1,0 +1,31 @@
+services:
+  api:
+    image: mcr.microsoft.com/dotnet/sdk:10.0
+    working_dir: /work
+    ports:
+      - "127.0.0.1:7243:7243"
+    environment:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: https://+:7243
+      ConnectionStrings__SupportFlow: "Server=sql,1433;Database=SupportFlow;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Configure a senha local};Encrypt=True;TrustServerCertificate=True"
+      Jwt__Key: ${Jwt__Key:?Configure a chave JWT local}
+      Seed__Password: ${Seed__Password:?Configure a senha local}
+      Attachments__Directory: /attachments
+      Logging__LogLevel__Microsoft: Warning
+    volumes:
+      - type: bind
+        source: ${SUPPORTFLOW_DOCKER_INPUT:?Execute Start-Local.ps1 -Docker}
+        target: /input
+        read_only: true
+      - ./src/SupportFlow.Api/.supportflow-files:/attachments
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        cp -R /input/source/. .
+        dotnet restore src/SupportFlow.Api --source /input/packages
+        dotnet build src/SupportFlow.Api -c Release --no-restore -m:1
+        dotnet dev-certs https
+        cd src/SupportFlow.Api
+        exec dotnet bin/Release/net10.0/SupportFlow.Api.dll

@@ -1,7 +1,12 @@
-param([switch]$DatabaseOnly, [switch]$NoBuild)
+param(
+    [switch]$DatabaseOnly,
+    [switch]$NoBuild,
+    [switch]$Docker
+)
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+if ($Docker -and $NoBuild) { throw 'A execução em Docker sempre compila a partir dos fontes.' }
 
 function New-SupportFlowSecret {
     $bytes = New-Object byte[] 32
@@ -25,6 +30,15 @@ if (-not (Test-Path -LiteralPath '.env')) {
 docker compose up -d --wait sql
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao iniciar o SQL Server.' }
 if ($DatabaseOnly) { return }
+
+if ($Docker) {
+    . (Join-Path $PSScriptRoot 'Docker-Input.ps1')
+    Invoke-SupportFlowContainer {
+        docker compose -f compose.yaml -f compose.api.yaml run --rm --no-deps --service-ports api
+        if ($LASTEXITCODE -ne 0) { throw 'Falha ao iniciar a API em Docker.' }
+    }
+    return
+}
 
 $settings = @{}
 foreach ($line in Get-Content -LiteralPath '.env') {

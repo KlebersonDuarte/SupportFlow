@@ -22,6 +22,17 @@ A API executa localmente com o perfil Development. O SQL Server escuta em `127.0
 
 Para parar, pressione Ctrl+C no terminal da API e execute `docker compose stop sql`. Para iniciar novamente com os mesmos dados, repita `.\Start-Local.ps1`. A opção `-DatabaseOnly` inicia apenas o banco. A opção `-NoBuild` reutiliza a compilação existente.
 
+### Executar a API em Linux pelo Docker
+
+Como alternativa ao processo .NET no Windows, use PowerShell 7.2 ou superior, Git, Docker Desktop em modo Linux e os pacotes locais do projeto.
+
+```powershell
+dotnet restore
+.\Start-Local.ps1 -Docker
+```
+
+O contêiner compila a API em Release a partir dos fontes e atende no mesmo [Swagger local](https://localhost:7243/swagger/index.html). A porta é publicada apenas em 127.0.0.1. Use um único modo por vez. O modo Docker usa o SQL e a pasta de anexos padrão da demonstração. O contêiner gera um certificado HTTPS de desenvolvimento próprio, que pode provocar um aviso de confiança no navegador. A opção `-NoBuild` se aplica somente à execução nativa. Ao terminar, pressione Ctrl+C para encerrar o contêiner da API e execute `docker compose stop sql` se quiser parar o banco.
+
 ## Validar pelo Swagger
 
 Todas as rotas ficam sob `/api/v1`. Os cinco logins de demonstração usam o valor de `Seed__Password` do arquivo local `.env`. Copie o valor completo depois do primeiro sinal de igual, incluindo um eventual sinal de igual no fim.
@@ -149,6 +160,19 @@ dotnet test --no-build
 ```
 
 A suíte de integração cria um SQL Server descartável via Testcontainers. Ela usa dados próprios e não depende do volume de demonstração. Na primeira execução, o Docker baixa as imagens necessárias. Para trabalhar com migrations, restaure a ferramenta local com `dotnet tool restore`.
+
+### Testes em contêineres Linux
+
+Para validar a partir dos fontes sem carregar DLLs do projeto no Windows, execute os comandos abaixo na pasta do repositório com PowerShell 7.2 ou superior e Docker Desktop em modo Linux.
+
+```powershell
+dotnet restore
+.\Test-Docker.ps1
+```
+
+O script copia os fontes e os pacotes restaurados para uma pasta temporária. O SDK .NET 10 em Linux compila em Release e roda os mesmos testes contra um SQL Server 2022 descartável em uma rede interna, sem portas publicadas. A API de demonstração não precisa estar ligada. Os arquivos privados, o .env, os binários do Windows e o socket do Docker ficam fora dos contêineres. O script remove o ambiente de teste ao terminar.
+
+Se mudar dependências, repita `dotnet restore` antes do teste. O primeiro uso pode exigir o download das imagens. O resultado em Linux verifica a aplicação nesse ambiente e não altera a política de execução de DLLs no Windows.
 
 | Projeto | Responsabilidade |
 | --- | --- |
