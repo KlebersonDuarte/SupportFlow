@@ -337,4 +337,45 @@ public class ConversationTests(ApiFixture api)
         }
         finally { File.Delete(blocked); }
     }
+
+    [Fact]
+    public async Task Jpeg_on_a_single_character_comment_is_only_downloadable_through_the_ticket()
+    {
+        using var ana = await api.Login();
+        using var anonymous = api.Client();
+        var ticket = await Open(ana);
+        var path = PathOf(ticket);
+        var jpeg = Convert.FromBase64String(
+            "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMU" +
+            "FRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU" +
+            "FBQUFBQUFBT/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUF" +
+            "BAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVW" +
+            "V1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi" +
+            "4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAEC" +
+            "AxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVm" +
+            "Z2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq" +
+            "8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD8qqKKKAP/2Q==");
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent("A"), "content");
+        var file = new ByteArrayContent(jpeg);
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        form.Add(file, "files", "evidencia.jpeg");
+        var comment = await Created(ana, path + "/comments", form);
+        Assert.Equal("A", comment.GetProperty("content").GetString());
+        var item = Assert.Single(comment.GetProperty("attachments").EnumerateArray());
+        var id = item.GetProperty("id").GetInt64();
+        var route = path + "/attachments/" + id;
+        Assert.Equal("image/jpeg", item.GetProperty("contentType").GetString());
+        Assert.Equal(jpeg, await ana.GetByteArrayAsync(route));
+        await ProblemAssert.ReadAsync(await anonymous.GetAsync(route), HttpStatusCode.Unauthorized, "INVALID_TOKEN");
+        await api.WithDb(async db =>
+        {
+            var saved = await db.TicketAttachments.SingleAsync(a => a.Id == id);
+            Assert.True(File.Exists(Path.Combine(api.StoragePath, saved.StorageKey)));
+            var direct = "/.supportflow-files/" + saved.StorageKey;
+            Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(direct)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await ana.GetAsync(direct)).StatusCode);
+        });
+        Assert.Equal(Version(ticket), Version(await ana.GetFromJsonAsync<JsonElement>(path)));
+    }
 }
