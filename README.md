@@ -173,6 +173,23 @@ Sign in as Marina. Use `GET /admin/users` and `GET /admin/categories` to list ac
 
 Sign in twice with the same account and save both tokens. Send `POST /auth/logout` with one token and no request body. Expect 204. Both tokens should now receive 401 from `GET /auth/me`. Other accounts remain signed in. The Swagger UI logout button only clears the browser's token.
 
+## Reproduce the local MVP acceptance check
+
+Use a fresh local setup with its own SQL volume and attachment directory. The automated test below runs against disposable data if you already have a demo environment you want to keep.
+
+1. Sign in as Ana. Open a ticket with a small PNG using `multipart/form-data`. Send the file as `image/png` in the `files` field. Save the ticket number and attachment ID. As Bruno, verify that both the ticket and the download return 404.
+2. As Carlos, claim the ticket, post a comment, and record a resolution. As Ana, reopen the ticket with a reason. Have Carlos record a second resolution and Ana confirm it. Copy the latest `rowVersion` for each state change.
+3. Record the history and stop the API. Start it again using the same command and storage. Sign in again. Check that the ticket is `Closed` and its history still contains the eight events in order. Verify both resolutions and compare the downloaded PNG with the original using `Get-FileHash`.
+4. As Bruno, verify that the ticket, history, solutions, comments, attachment list, and download still return 404.
+
+The integration test also checks a priority change and a handoff through the queue. To run just that test with Docker Desktop running, use
+
+```powershell
+dotnet test tests/SupportFlow.IntegrationTests --filter FullyQualifiedName~Closed_ticket_preserves_two_resolutions
+```
+
+For the full suite in Linux containers, run `.\Test-Docker.ps1` after `dotnet restore`.
+
 ## Run tests and maintain the project
 
 ```powershell
