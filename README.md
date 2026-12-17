@@ -105,7 +105,41 @@ A solução exige texto com conteúdo de até 4.000 caracteres. Cada tentativa t
 
 Os motivos exigem conteúdo de até 1.000 caracteres. Não há fechamento automático. Os chamados em `Closed` e `Cancelled` continuam disponíveis para consulta. Use o filtro `status` para encontrá-los na fila da equipe.
 
-O botão de saída do Swagger limpa o token do navegador. Logout global, comentários e anexos ficam para entregas posteriores.
+### Conversar e enviar arquivos
+
+Em `POST /tickets` e `POST /tickets/{protocol}/comments`, selecione o formato do corpo em **Try it out**. Para texto sem anexos, mantenha `application/json`. Para anexar, use `multipart/form-data` e repita o campo `files` para cada arquivo.
+
+1. Com Ana, abra um chamado usando `title`, `description`, `categoryId` e um PDF. Confira o protocolo, a versão e os eventos `Created` e `AttachmentsAdded`.
+2. Com Carlos, assuma o chamado. Guarde a versão devolvida, envie um comentário em `content` com um PNG e confira a resposta 201. O comentário não exige nem modifica a `rowVersion`. Ele registra `Commented` e, quando há anexos, um único `AttachmentsAdded` por lote.
+3. Com Ana, consulte `GET /tickets/{protocol}/comments` e `GET /tickets/{protocol}/attachments`. Use `page` e `pageSize` para paginar. O PDF da abertura tem `commentId` nulo. O PNG aponta para o comentário de Carlos.
+4. Em `GET /tickets/{protocol}/attachments/{id}`, informe o protocolo e o ID do arquivo para baixar. Com Bruno, o mesmo pedido deve retornar 404. Usar o ID em outro protocolo também retorna 404.
+5. Reinicie a API preservando o volume SQL e a pasta privada. Repita o download com Ana e confira os arquivos.
+
+Exemplo de comentário sem arquivos
+
+```json
+{ "content": "A rede voltou a funcionar no segundo andar." }
+```
+
+O texto é obrigatório e aceita até 4.000 caracteres. O solicitante comenta nos próprios chamados em `Open` ou `InProgress`. Somente o técnico responsável pode responder em `InProgress`. Administradores podem consultar a conversa. Em `Resolved`, `Closed` ou `Cancelled`, a conversa fica disponível para leitura pelo solicitante e pela equipe.
+
+| Condição | Resultado |
+| --- | --- |
+| Até três PNG, JPEG ou PDF de até 5.000.000 bytes cada | Envio aceito se todos forem válidos |
+| Texto inválido, formulário sem arquivos ou mais de três arquivos | 400 |
+| Arquivo acima do limite | 413 |
+| Formato de requisição incompatível | 415 |
+| Arquivo vazio ou divergência entre extensão, tipo e estrutura do conteúdo | 422 |
+
+O servidor confere assinaturas e elementos da estrutura dos formatos. Essa verificação não substitui uma análise antimalware. Se um arquivo falhar, a API recusa todo o envio.
+
+### Persistência local dos anexos
+
+A pasta privada `src/SupportFlow.Api/.supportflow-files/` fica fora do diretório público e é ignorada pelo Git. Para escolher outra pasta privada, configure `Attachments__Directory` com um caminho absoluto dedicado ao banco local. Mantenha os arquivos e o banco juntos nos backups. O SQL Server guarda os metadados, incluindo a chave interna e o SHA-256.
+
+A API só permite download de registros confirmados. Durante um envio, cada arquivo tem um marcador `.pending`. Na inicialização, a API verifica os marcadores de envios interrompidos, mantém arquivos referenciados no banco, remove resíduos sem referência e ignora envios ainda em andamento.
+
+O botão de saída do Swagger limpa o token do navegador. Logout global fica para uma entrega posterior.
 
 ## Testar e manter
 
