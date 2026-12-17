@@ -35,4 +35,13 @@ public sealed class AuthController(SupportFlowDb db, IPasswordHasher<User> hashe
     [ProducesResponseType<Profile>(200)]
     [ProducesResponseType<ProblemDetails>(401)]
     public Profile Me() => new(account.User.Id, account.User.FullName, account.User.Email, account.User.Role);
+
+    [HttpPost("logout")]
+    [ProducesResponseType(204), ProducesResponseType<ProblemDetails>(401)]
+    public async Task<IActionResult> Logout([FromServices] IAdministrationStore accounts, CancellationToken ct)
+    {
+        if (!await accounts.LogoutAsync(account.User, ct))
+            return ApiErrors.Result(HttpContext, 401, "INVALID_TOKEN", "Autenticação inválida ou expirada.");
+        return NoContent();
+    }
 }

@@ -23,6 +23,7 @@ services.AddDbContext<SupportFlowDb>((sp, options) =>
 services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 services.AddScoped<CurrentAccount>();
 services.AddScoped<ITicketStore, TicketStore>();
+services.AddScoped<IAdministrationStore, AdministrationStore>();
 services.AddSingleton(sp => new AttachmentStorage(
     sp.GetRequiredService<IConfiguration>()["Attachments:Directory"]
         ?? Path.Combine(sp.GetRequiredService<IHostEnvironment>().ContentRootPath, ".supportflow-files"),

@@ -1,9 +1,23 @@
 using Microsoft.AspNetCore.Mvc;
+using SupportFlow.Core;
 
 namespace SupportFlow.Api;
 
 internal static class ApiErrors
 {
+    public static ObjectResult Administration(HttpContext context, AdminError error) => error switch
+    {
+        AdminError.NotFound => Result(context, 404, "RESOURCE_NOT_FOUND", "Registro não encontrado."),
+        AdminError.InvalidSession => Result(context, 401, "INVALID_TOKEN", "Autenticação inválida ou expirada."),
+        AdminError.DuplicateEmail => Result(context, 409, "DUPLICATE_EMAIL", "E-mail já cadastrado."),
+        AdminError.DuplicateCategory => Result(context, 409, "DUPLICATE_CATEGORY", "Categoria já cadastrada."),
+        AdminError.LastActiveAdmin => Result(context, 409, "LAST_ACTIVE_ADMIN",
+            "É preciso manter pelo menos um administrador ativo."),
+        AdminError.TechnicianBusy => Result(context, 409, "TECHNICIAN_BUSY",
+            "Transfira ou devolva os chamados em atendimento antes de desativar o técnico."),
+        _ => Result(context, 409, "CONCURRENT_UPDATE", "O registro foi alterado. Consulte os dados atuais.")
+    };
+
     public static IActionResult Validation(ActionContext context)
     {
         var errors = context.ModelState.Where(p => p.Value?.Errors.Count > 0)
