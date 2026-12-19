@@ -77,7 +77,9 @@ public sealed class TicketsController(ITicketStore tickets, CurrentAccount accou
             return ApiErrors.Result(HttpContext, 422, "INVALID_CATEGORY", "Selecione uma categoria ativa.");
 
         var detail = TicketDetails.From(result.Ticket!);
-        return CreatedAtAction(nameof(Get), new { protocol = detail.Protocol }, detail);
+        var path = Url.Action(nameof(Get), new { protocol = detail.Protocol })
+            ?? throw new InvalidOperationException("Ticket route not found.");
+        return Created(path, detail);
     }
 
     [HttpGet("{protocol}")]

@@ -40,7 +40,7 @@ public sealed partial class AdministrationTests(AdministrationFixture api)
         Assert.True(user.GetProperty("isActive").GetBoolean());
         Assert.Equal(role, user.GetProperty("role").GetString());
         var id = user.GetProperty("id").GetInt64();
-        Assert.Equal($"{Users}/{id}", response.Headers.Location!.AbsolutePath);
+        Assert.Equal($"{Users}/{id}", response.Headers.Location?.OriginalString);
         return id;
     }
 
@@ -50,6 +50,19 @@ public sealed partial class AdministrationTests(AdministrationFixture api)
 
     private static async Task<long> Id(HttpClient client) =>
         (await client.GetFromJsonAsync<JsonElement>(Me)).GetProperty("id").GetInt64();
+
+    [Fact]
+    public async Task Created_user_location_resolves_on_the_callers_origin()
+    {
+        using var admin = await api.Login("marina");
+        using var response = await admin.PostAsJsonAsync(Users, Account("location", "Requester"));
+        var created = await Body(response, HttpStatusCode.Created);
+        var location = response.Headers.Location;
+        Assert.NotNull(location);
+        Assert.False(location.IsAbsoluteUri);
+        var saved = await admin.GetFromJsonAsync<JsonElement>(location);
+        Assert.Equal(created.GetProperty("id").GetInt64(), saved.GetProperty("id").GetInt64());
+    }
 
     [Fact]
     public async Task All_administration_routes_require_admin_and_logout_requires_login()

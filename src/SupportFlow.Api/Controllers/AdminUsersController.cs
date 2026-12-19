@@ -75,7 +75,9 @@ public sealed class AdminUsersController(IAdministrationStore store, CurrentAcco
         user.PasswordHash = hasher.HashPassword(user, request.Password);
         var result = await store.CreateUserAsync(account.User, user, ct);
         if (result.Error is { } error) return ApiErrors.Administration(HttpContext, error);
-        return CreatedAtAction(nameof(Get), new { id = user.Id }, AdminUser.From(user));
+        var path = Url.Action(nameof(Get), new { id = user.Id })
+            ?? throw new InvalidOperationException("User route not found.");
+        return Created(path, AdminUser.From(user));
     }
 
     [HttpPatch("{id}"), Consumes("application/json")]

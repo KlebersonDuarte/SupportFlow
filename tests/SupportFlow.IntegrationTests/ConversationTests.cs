@@ -69,6 +69,21 @@ public class ConversationTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Multipart_ticket_location_resolves_on_the_callers_origin()
+    {
+        using var client = await api.Login();
+        using var form = Form(await OpeningTests.ActiveCategory(client), Png);
+        using var response = await client.PostAsync(Root, form);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var location = response.Headers.Location;
+        Assert.NotNull(location);
+        Assert.Equal(PathOf(created), location.OriginalString);
+        var saved = await client.GetFromJsonAsync<JsonElement>(location);
+        Assert.Equal(PathOf(created), PathOf(saved));
+    }
+
+    [Fact]
     public async Task Closed_ticket_preserves_two_resolutions_private_file_and_history_on_a_fresh_host()
     {
         using var ana = await api.Login();

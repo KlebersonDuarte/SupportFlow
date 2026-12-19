@@ -29,6 +29,7 @@ function Invoke-CheckRequest($auth, $method, $path, $expected, $body = $null) {
         Method = $method
         SkipHttpErrorCheck = $true
         StatusCodeVariable = 'code'
+        ResponseHeadersVariable = 'responseHeaders'
         TimeoutSec = 20
     }
     if ($auth) { $options.Headers = $auth }
@@ -39,6 +40,12 @@ function Invoke-CheckRequest($auth, $method, $path, $expected, $body = $null) {
     }
     $data = Invoke-RestMethod @options
     if ($code -ne $expected) { throw "$method $path returned $code, expected $expected ($($data.code))" }
+    if ($code -eq 201 -and $path -in 'admin/users', 'tickets') {
+        $key = if ($path -eq 'tickets') { $data.protocol } else { $data.id }
+        if (($responseHeaders.Location -join ',') -cne "/api/v1/$path/$key") {
+            throw "Expected a root-relative Location after creating $path behind HTTPS ingress."
+        }
+    }
     return $data
 }
 
