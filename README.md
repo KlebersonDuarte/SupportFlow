@@ -4,7 +4,7 @@ SupportFlow is a local help desk API for internal IT teams. Requesters track tic
 
 The API exposes 35 operations through Swagger. It uses C# on .NET 10, EF Core, SQL Server 2022, and JWT bearer authentication. API error messages are in Portuguese.
 
-For a local rehearsal of the production image and an optional, manually provisioned Azure environment, see the [Azure demo guide](docs/azure-demo.md). The cloud configuration has only been validated locally. CI builds and tests the code without deploying it.
+On December 17, 2026, a temporary deployment on Azure Container Apps preserved a ticket, its eight history events and an attached PNG across a replica restart. The environment was removed after the test. See the [Azure test results and activity log](docs/azure-demo.md#live-rehearsal) or [reproduce the demo](docs/azure-demo.md#local-checks-with-no-azure-account). CI builds and tests the code without deploying it.
 
 ## Run locally on Windows
 

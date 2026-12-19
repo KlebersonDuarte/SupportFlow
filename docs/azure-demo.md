@@ -1,6 +1,26 @@
 # SupportFlow on Azure
 
-**Status — local validation only.** The production image, database initialization and Bicep templates have local checks. Azure networking, identity, storage, resource availability and pricing still need a live rehearsal. GitHub Actions runs tests only.
+## Live rehearsal
+
+On December 17, 2026, [commit `2923134`](https://github.com/KlebersonDuarte/SupportFlow/commit/2923134b50b5638646316cd48d3bdf29aa99f23f) ran in France Central on Azure Container Apps with Azure SQL Database Basic and Azure Files. The operator used two Bicep deployments through `azd`, first for infrastructure and then for the API after database initialization. The running revision matched the Linux image pushed to the private registry by digest. The environment has been removed.
+
+The [Azure Activity Log extract](azure-activity.csv) contains selected successful operations from the demo group. For each included operation name, it retains the first success and its original UTC timestamp. Account, caller, IP address and resource identifiers are omitted. The log records infrastructure operations. The API checks below came from HTTPS requests during the rehearsal.
+
+| Check | Observed result |
+| --- | --- |
+| Access | A single presenter IPv4 address was allowed. An unauthenticated request to `/api/v1/auth/me` returned 401. Both Swagger URLs returned 404. |
+| Ticket lifecycle | A requester opened `SF-000001` with a PNG. A technician claimed it, commented and proposed a solution. The requester reopened the ticket and confirmed the second solution. |
+| Persistence | After the restart, only the new replica remained. The ticket was closed with eight events, two solutions, one comment and a byte-identical PNG. |
+| Authorization | A different requester received 404 for the ticket, history, solutions, comments, attachment list and download, both before and after restart. |
+| Cleanup | Both the project group and the managed network group were gone. The final inventory showed zero remaining resources in those groups. |
+
+The test used synthetic data. It did not exercise access from a second network or concurrent failures during file writes.
+
+### Location header regression
+
+The original deployment returned absolute HTTP links in the `Location` header of some 201 responses because TLS terminated at ingress. PowerShell rejected the insecure destination. The rehearsal continued over HTTPS with automatic redirects disabled.
+
+The follow-up fix generates root-relative paths from the GET routes for users and tickets, for example `/api/v1/tickets/SF-000001`. Clients resolve the path against the original HTTPS origin. The integration suite covers JSON and multipart creation. The local production rehearsal checks the returned paths over the internal HTTP hop. This fix has not been redeployed to Azure.
 
 ## Local checks with no Azure account
 
@@ -36,7 +56,7 @@ The service runs in `Production`. It never loads the shared Development password
 
 ## Stop here for local validation
 
-**Everything below is a future, billable deployment procedure.** Do not run it until the subscription owner approves the region, expected cost, time window and cleanup owner. Check quotas, provider registrations, credits, and prices for the registry, Container Apps environment, SQL, storage, traffic and logging. Budget alerts do not stop spending. One replica stays up while the API is deployed.
+**The remaining steps create billable resources.** Confirm the region, expected cost, time window and cleanup owner with the subscription owner. Check quotas, provider registrations, credits, and prices for the registry, Container Apps environment, SQL, storage, traffic and logging. Budget alerts do not stop spending. One replica stays up while the API is deployed.
 
 Use a dedicated environment in an Azure public cloud subscription with no shared resources. Verify both the environment name and resource group are unused. The Bicep template targets a subscription, creates a dedicated resource group and grants a scoped role. The operator needs permission to deploy at that scope, create role assignments and push to the registry. Use a Microsoft Entra **user** account that can administer the new SQL server. Use a stable public IPv4 address with direct SQL connectivity. Corporate VPNs or firewalls can change the outbound IP or block SQL.
 
