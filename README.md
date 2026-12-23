@@ -152,6 +152,20 @@ Comments require text up to 4,000 characters. Requesters can comment on their ow
 
 The server checks file signatures and structural elements. These checks do not scan files for malware. If any file fails validation, the API rejects the entire submission.
 
+### Repeat a request without opening another ticket
+
+A client that loses the answer to `POST /tickets` cannot tell whether the ticket exists. To repeat the request safely, send a new UUID in the optional `Idempotency-Key` header and use the same value in every attempt.
+
+| Request | Result |
+| --- | --- |
+| Without the header | Opens a ticket, as always |
+| New key | Opens a ticket and returns 201 |
+| Known key with the same text, category, and files | Returns the original ticket with 200, in its current status |
+| Known key with any difference | 409 with `IDEMPOTENCY_KEY_REUSED` |
+| Value that is not a UUID | 400 |
+
+Each requester has their own keys. The key is saved in the same transaction as the ticket, so a refused request does not spend it, and simultaneous attempts open a single ticket.
+
 ### Store attachments locally
 
 The private directory `src/SupportFlow.Api/.supportflow-files/` sits outside the web root and Git ignores it. To choose a different directory, set `Attachments__Directory` to an absolute path dedicated to the local database. Back up the files and database together. SQL Server stores metadata, including the internal storage key and SHA-256 hash.

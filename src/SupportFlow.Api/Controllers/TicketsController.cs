@@ -39,6 +39,8 @@ public sealed record TicketDetails(string Protocol, string Title, string Descrip
 [ProducesResponseType<ProblemDetails>(401)]
 public sealed class TicketsController(ITicketStore tickets, CurrentAccount account) : ControllerBase
 {
+    private const string KeyHeader = "Idempotency-Key";
+
     [HttpGet]
     [ProducesResponseType<TicketPage>(200), ProducesResponseType<ProblemDetails>(400)]
     public async Task<TicketPage> List([FromQuery] QueueRequest request, CancellationToken ct)
@@ -51,32 +53,38 @@ public sealed class TicketsController(ITicketStore tickets, CurrentAccount accou
     [HttpPost, Authorize(Roles = nameof(Role.Requester)), ApiExplorerSettings(IgnoreApi = true)]
     [Consumes("multipart/form-data")]
     public async Task<ActionResult<TicketDetails>> OpenWithFiles([FromForm] OpenTicketRequest request,
-        CancellationToken ct)
+        [FromHeader(Name = KeyHeader)] Guid? key, CancellationToken ct)
     {
         var (files, error) = await AttachmentInput.ReadAsync(HttpContext, ct);
         if (error is not null) return error;
-        return await CreateTicket(request, files, ct);
+        return await CreateTicket(request, files, key, ct);
     }
 
     [HttpPost, Authorize(Roles = nameof(Role.Requester))]
     [Consumes("application/json")]
-    [ProducesResponseType<TicketDetails>(201)]
+    [ProducesResponseType<TicketDetails>(201), ProducesResponseType<TicketDetails>(200)]
     [ProducesResponseType<ProblemDetails>(400), ProducesResponseType<ProblemDetails>(403)]
     [ProducesResponseType<ProblemDetails>(413), ProducesResponseType<ProblemDetails>(415)]
-    [ProducesResponseType<ProblemDetails>(422)]
-    public Task<ActionResult<TicketDetails>> Open(OpenTicketRequest request, CancellationToken ct) =>
-        CreateTicket(request, [], ct);
+    [ProducesResponseType<ProblemDetails>(409), ProducesResponseType<ProblemDetails>(422)]
+    public Task<ActionResult<TicketDetails>> Open(OpenTicketRequest request,
+        [FromHeader(Name = KeyHeader)] Guid? key, CancellationToken ct) =>
+        CreateTicket(request, [], key, ct);
 
     private async Task<ActionResult<TicketDetails>> CreateTicket(OpenTicketRequest request,
-        IReadOnlyList<Upload> files, CancellationToken ct)
+        IReadOnlyList<Upload> files, Guid? key, CancellationToken ct)
     {
-        var result = await tickets.OpenAsync(account.User, request.CategoryId, request.Title, request.Description, files, ct);
+        var result = await tickets.OpenAsync(account.User, request.CategoryId, request.Title, request.Description,
+            files, key, ct);
         if (result.Error == ChangeError.Forbidden)
             return ApiErrors.Result(HttpContext, 403, "FORBIDDEN", "Você não tem permissão para esta ação.");
         if (result.Error == ChangeError.InvalidCategory)
             return ApiErrors.Result(HttpContext, 422, "INVALID_CATEGORY", "Selecione uma categoria ativa.");
+        if (result.Error == ChangeError.KeyReused)
+            return ApiErrors.Result(HttpContext, 409, "IDEMPOTENCY_KEY_REUSED",
+                "Esta chave já foi usada para abrir outro chamado.");
 
         var detail = TicketDetails.From(result.Ticket!);
+        if (result.Repeated) return detail;
         var path = Url.Action(nameof(Get), new { protocol = detail.Protocol })
             ?? throw new InvalidOperationException("Ticket route not found.");
         return Created(path, detail);

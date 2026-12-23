@@ -294,6 +294,29 @@ namespace SupportFlow.Infrastructure.Migrations
                     b.ToTable("TicketHistory");
                 });
 
+            modelBuilder.Entity("SupportFlow.Core.TicketOpening", b =>
+                {
+                    b.Property<long>("RequesterId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("Key")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("ContentHash")
+                        .IsRequired()
+                        .HasColumnType("binary(32)");
+
+                    b.Property<long>("TicketId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("RequesterId", "Key");
+
+                    b.HasIndex("TicketId")
+                        .IsUnique();
+
+                    b.ToTable("TicketOpenings");
+                });
+
             modelBuilder.Entity("SupportFlow.Core.TicketSolution", b =>
                 {
                     b.Property<long>("Id")
@@ -484,6 +507,23 @@ namespace SupportFlow.Infrastructure.Migrations
                     b.Navigation("FromAssignee");
 
                     b.Navigation("ToAssignee");
+                });
+
+            modelBuilder.Entity("SupportFlow.Core.TicketOpening", b =>
+                {
+                    b.HasOne("SupportFlow.Core.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequesterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SupportFlow.Core.Ticket", "Ticket")
+                        .WithOne()
+                        .HasForeignKey("SupportFlow.Core.TicketOpening", "TicketId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Ticket");
                 });
 
             modelBuilder.Entity("SupportFlow.Core.TicketSolution", b =>
