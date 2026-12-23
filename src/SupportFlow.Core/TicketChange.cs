@@ -5,10 +5,10 @@ public sealed record TicketChange(TicketAction Action, byte[] RowVersion, string
 
 public enum ChangeError
 {
-    NotFound, Forbidden, InvalidState, StaleVersion, InvalidAssignee, InvalidCategory, InvalidInput
+    NotFound, Forbidden, InvalidState, StaleVersion, InvalidAssignee, InvalidCategory, InvalidInput, KeyReused
 }
 
-public sealed record ChangeResult(Ticket? Ticket, ChangeError? Error)
+public sealed record ChangeResult(Ticket? Ticket, ChangeError? Error, bool Repeated = false)
 {
     public static ChangeResult Rejected(ChangeError error) => new(null, error);
 }

@@ -404,7 +404,7 @@ public class ConversationTests(ApiFixture api)
                 var category = await db.Categories.FirstAsync(c => c.IsActive);
                 var before = await db.Tickets.CountAsync();
                 await Assert.ThrowsAnyAsync<IOException>(() => store.OpenAsync(user, category.Id, "Rede", "Falha",
-                    [new Upload(Png.Name, Png.Type, Png.Bytes)], default));
+                    [new Upload(Png.Name, Png.Type, Png.Bytes)], null, default));
                 Assert.Equal(before, await db.Tickets.CountAsync());
             });
         }

@@ -7,19 +7,32 @@ namespace SupportFlow.Infrastructure;
 public sealed partial class TicketStore(SupportFlowDb db, AttachmentStorage storage) : ITicketStore
 {
     public async Task<ChangeResult> OpenAsync(User requester, int categoryId, string title, string description,
-        IReadOnlyList<Upload> files, CancellationToken ct)
+        IReadOnlyList<Upload> files, Guid? key, CancellationToken ct)
     {
         using var batch = await storage.PrepareAsync(files, requester, ct);
         // Keep the active category stable until the ticket and its event have both been written.
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
         if (requester.Role != Role.Requester || !await IsCurrentAsync(requester, ct))
             return ChangeResult.Rejected(ChangeError.Forbidden);
+
+        var content = TicketOpening.HashContent(categoryId, title, description, files);
+        if (key is Guid sent)
+        {
+            await db.LockOpeningAsync(requester.Id, sent, ct);
+            if (await FindOpeningAsync(requester, sent, content, ct) is { } earlier) return earlier;
+        }
+
         var category = await db.Categories.SingleOrDefaultAsync(c => c.Id == categoryId && c.IsActive, ct);
         if (category is null) return ChangeResult.Rejected(ChangeError.InvalidCategory);
 
         var ticket = Ticket.Open(requester, category, title, description, DateTime.UtcNow);
         ticket.RecordConversation(requester, 2, ticket.CreatedAt, opening: true, files.Count > 0);
         db.Tickets.Add(ticket);
+        if (key is Guid opening)
+            db.TicketOpenings.Add(new TicketOpening
+            {
+                RequesterId = requester.Id, Key = opening, ContentHash = content, Ticket = ticket
+            });
         if (batch.Items.Count > 0)
         {
             await db.SaveChangesAsync(ct);
@@ -28,6 +41,17 @@ public sealed partial class TicketStore(SupportFlowDb db, AttachmentStorage stor
         }
         await batch.CommitAsync(db, ct);
         return new ChangeResult(ticket, null);
+    }
+
+    private async Task<ChangeResult?> FindOpeningAsync(User requester, Guid key, byte[] content, CancellationToken ct)
+    {
+        var opening = await db.TicketOpenings.AsNoTracking()
+            .Where(o => o.RequesterId == requester.Id && o.Key == key)
+            .Select(o => new { o.ContentHash, o.Ticket.Protocol }).SingleOrDefaultAsync(ct);
+        if (opening is null) return null;
+        return opening.ContentHash.AsSpan().SequenceEqual(content)
+            ? new ChangeResult(await FindAsync(requester, opening.Protocol, ct), null, Repeated: true)
+            : ChangeResult.Rejected(ChangeError.KeyReused);
     }
 
     private IQueryable<Ticket> VisibleTickets(User reader)

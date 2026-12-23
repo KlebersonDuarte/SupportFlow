@@ -8,6 +8,7 @@ public sealed class SupportFlowDb(DbContextOptions<SupportFlowDb> options) : DbC
     public DbSet<User> Users => Set<User>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
+    public DbSet<TicketOpening> TicketOpenings => Set<TicketOpening>();
     public DbSet<TicketEvent> TicketHistory => Set<TicketEvent>();
     public DbSet<TicketSolution> TicketSolutions => Set<TicketSolution>();
     public DbSet<TicketComment> TicketComments => Set<TicketComment>();
@@ -22,6 +23,17 @@ public sealed class SupportFlowDb(DbContextOptions<SupportFlowDb> options) : DbC
             EXEC @result = sys.sp_getapplock @Resource = N'SupportFlow.AccountStatus',
                 @LockMode = {mode}, @LockOwner = N'Transaction', @LockTimeout = 10000;
             IF @result < 0 THROW 51000, 'Account status lock unavailable', 1;
+            """, ct);
+    }
+
+    internal Task LockOpeningAsync(long requesterId, Guid key, CancellationToken ct)
+    {
+        var resource = $"SupportFlow.TicketOpening.{requesterId}.{key:N}";
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            DECLARE @result int;
+            EXEC @result = sys.sp_getapplock @Resource = {resource},
+                @LockMode = 'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 10000;
+            IF @result < 0 THROW 51000, 'Ticket opening lock unavailable', 1;
             """, ct);
     }
 
@@ -58,6 +70,12 @@ public sealed class SupportFlowDb(DbContextOptions<SupportFlowDb> options) : DbC
             t.HasCheckConstraint("CK_Tickets_Assignee",
                 "([Status] = 2 AND AssigneeId IS NOT NULL) OR ([Status] <> 2 AND AssigneeId IS NULL)");
         });
+
+        var openings = model.Entity<TicketOpening>();
+        openings.HasKey(o => new { o.RequesterId, o.Key });
+        openings.Property(o => o.ContentHash).HasColumnType("binary(32)");
+        openings.HasOne<User>().WithMany().HasForeignKey(o => o.RequesterId);
+        openings.HasOne(o => o.Ticket).WithOne().HasForeignKey<TicketOpening>(o => o.TicketId);
 
         var history = model.Entity<TicketEvent>();
         history.HasIndex(e => new { e.TicketId, e.SequenceNumber }).IsUnique();
