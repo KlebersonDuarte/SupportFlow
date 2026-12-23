@@ -69,6 +69,7 @@ internal static class DemoBootstrap
             GRANT SELECT, INSERT ON dbo.TicketSolutions TO supportflow_app;
             GRANT SELECT, INSERT ON dbo.TicketComments TO supportflow_app;
             GRANT SELECT, INSERT ON dbo.TicketAttachments TO supportflow_app;
+            GRANT SELECT, INSERT ON dbo.TicketOpenings TO supportflow_app;
             GRANT UPDATE ON OBJECT::dbo.TicketProtocols TO supportflow_app;
             """);
 
