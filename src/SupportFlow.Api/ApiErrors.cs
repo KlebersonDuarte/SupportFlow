@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using SupportFlow.Api.Controllers;
 using SupportFlow.Core;
 
 namespace SupportFlow.Api;
@@ -17,6 +18,15 @@ internal static class ApiErrors
             "Transfira ou devolva os chamados em atendimento antes de desativar o técnico."),
         _ => Result(context, 409, "CONCURRENT_UPDATE", "O registro foi alterado. Consulte os dados atuais.")
     };
+
+    // The key belongs to this requester, who can learn here what an earlier attempt opened.
+    public static ObjectResult KeyReused(HttpContext context, Ticket original)
+    {
+        var result = Result(context, 409, "IDEMPOTENCY_KEY_REUSED",
+            "Esta chave já foi usada para abrir outro chamado.");
+        ((ProblemDetails)result.Value!).Extensions["protocol"] = TicketDetails.From(original).Protocol;
+        return result;
+    }
 
     public static IActionResult Validation(ActionContext context)
     {

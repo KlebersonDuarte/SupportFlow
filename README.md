@@ -161,7 +161,7 @@ A client that loses the answer to `POST /tickets` cannot tell whether the ticket
 | Without the header | Opens a ticket, as always |
 | New key | Opens a ticket and returns 201 |
 | Known key with the same text, category, and files | Returns the original ticket with 200, in its current status |
-| Known key with any difference | 409 with `IDEMPOTENCY_KEY_REUSED` |
+| Known key with any difference | 409 with `IDEMPOTENCY_KEY_REUSED` and the `protocol` of the original ticket |
 | Value that is not a UUID | 400 |
 
 Each requester has their own keys. The key is saved in the same transaction as the ticket, so a refused request does not spend it, and simultaneous attempts open a single ticket.
