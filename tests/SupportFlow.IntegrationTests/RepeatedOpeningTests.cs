@@ -77,8 +77,12 @@ public class RepeatedOpeningTests(ApiFixture api)
         using var otherTitle = await Open(client, key, category, title: "Outro assunto");
         using var otherFiles = await Open(client, key, category, Png);
 
-        await ProblemAssert.ReadAsync(otherTitle, HttpStatusCode.Conflict, "IDEMPOTENCY_KEY_REUSED");
-        await ProblemAssert.ReadAsync(otherFiles, HttpStatusCode.Conflict, "IDEMPOTENCY_KEY_REUSED");
+        var protocol = await Protocol(first);
+        foreach (var refused in new[] { otherTitle, otherFiles })
+        {
+            var problem = await ProblemAssert.ReadAsync(refused, HttpStatusCode.Conflict, "IDEMPOTENCY_KEY_REUSED");
+            Assert.Equal(protocol, problem.GetProperty("protocol").GetString());
+        }
         Assert.Equal(before, await CountTickets());
     }
 

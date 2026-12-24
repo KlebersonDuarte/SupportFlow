@@ -80,8 +80,7 @@ public sealed class TicketsController(ITicketStore tickets, CurrentAccount accou
         if (result.Error == ChangeError.InvalidCategory)
             return ApiErrors.Result(HttpContext, 422, "INVALID_CATEGORY", "Selecione uma categoria ativa.");
         if (result.Error == ChangeError.KeyReused)
-            return ApiErrors.Result(HttpContext, 409, "IDEMPOTENCY_KEY_REUSED",
-                "Esta chave já foi usada para abrir outro chamado.");
+            return ApiErrors.KeyReused(HttpContext, result.Ticket!);
 
         var detail = TicketDetails.From(result.Ticket!);
         if (result.Repeated) return detail;

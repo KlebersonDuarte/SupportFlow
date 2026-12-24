@@ -49,9 +49,10 @@ public sealed partial class TicketStore(SupportFlowDb db, AttachmentStorage stor
             .Where(o => o.RequesterId == requester.Id && o.Key == key)
             .Select(o => new { o.ContentHash, o.Ticket.Protocol }).SingleOrDefaultAsync(ct);
         if (opening is null) return null;
+        var original = await FindAsync(requester, opening.Protocol, ct);
         return opening.ContentHash.AsSpan().SequenceEqual(content)
-            ? new ChangeResult(await FindAsync(requester, opening.Protocol, ct), null, Repeated: true)
-            : ChangeResult.Rejected(ChangeError.KeyReused);
+            ? new ChangeResult(original, null, Repeated: true)
+            : new ChangeResult(original, ChangeError.KeyReused);
     }
 
     private IQueryable<Ticket> VisibleTickets(User reader)
