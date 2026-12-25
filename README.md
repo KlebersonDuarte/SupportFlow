@@ -237,3 +237,7 @@ Run `dotnet restore` again after changing dependencies. Docker may need to downl
 | SupportFlow.Infrastructure | EF Core, migrations, transactional writes, and access-controlled queries |
 | SupportFlow.UnitTests | Domain rules and ticket number formatting |
 | SupportFlow.IntegrationTests | HTTP contracts, authentication, and database behavior with SQL Server |
+
+## License
+
+The code is available under the [Apache License 2.0](LICENSE). You may use, change and share it, as long as you keep the license and the [credit to the author](NOTICE).
